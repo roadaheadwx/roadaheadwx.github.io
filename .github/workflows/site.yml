@@ -28,8 +28,9 @@ jobs:
           KEY_ALASKA: ${{ secrets.KEY_ALASKA }}
         run: |
           mkdir site
+          node liesmake.js site/lies.gz "https://${GITHUB_REPOSITORY#*/}/lies.gz" & estimates=$!
           node collect.js site/roads.json "https://${GITHUB_REPOSITORY#*/}/roads.json"
-          node liesmake.js site/lies.gz "https://${GITHUB_REPOSITORY#*/}/lies.gz"
+          wait $estimates || echo "estimates failed"
           git ls-files | grep -vE "^(\.github|android|tests|docs|worker)/|^(collect|keyed|stretch|liesmake)\.js$|^(oregon|miles)\.json$|^\.gitignore$" | xargs -I{} cp {} site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with: {path: site}

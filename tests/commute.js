@@ -1,4 +1,4 @@
-"use strict"; for (const f of ["units", "forecast", "trip", "roads", "drive", "alerts", "commute"]) require(`../${f}.js`); const assert = require("assert"), C = commute, D = drive, H = 36e5, eq = assert.deepEqual;
+"use strict"; for (const f of ["units", "forecast", "trip", "roads", "melt", "drive", "alerts", "commute"]) require(`../${f}.js`); const assert = require("assert"), C = commute, D = drive, H = 36e5, eq = assert.deepEqual;
 const at = (d, h, m = 0) => +new Date(2026, 11, d, h, m), say = l => l.map(t => `${new Date(t.start).getDate()} ${new Date(t.start).getHours()} ${t.side}`), c = { days: [1, 3], out: "07:30", back: "17:00", ahead: 0 };
 // Thursday, December 24, 2026: Mondays and Wednesdays, there and back
 eq(say(C.trips(c, at(24, 9)).slice(0, 4)), ["28 7 out", "28 17 back", "30 7 out", "30 17 back"]); eq(say(C.trips(c, at(28, 9)).slice(0, 2)), ["28 17 back", "30 7 out"]); eq(say(C.trips({ ...c, ahead: 5 }, at(24, 9))), ["28 7 out", "28 17 back"]);
