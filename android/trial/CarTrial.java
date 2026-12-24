@@ -37,7 +37,7 @@ public class CarTrial extends Activity {
         SurfaceView v = new SurfaceView(this);
         v.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder h) { }
-            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int t) { map.onSurfaceAvailable(new SurfaceContainer(h.getSurface(), w, t, 320)); map.onVisibleAreaChanged(new Rect(w / 3, 0, w, t)); }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int t) { map.onSurfaceAvailable(new SurfaceContainer(h.getSurface(), w, t, 320)); map.onVisibleAreaChanged(new Rect(w / 3, 0, w, t - 80)); }
             @Override public void surfaceDestroyed(SurfaceHolder h) { map.onSurfaceDestroyed(new SurfaceContainer(null, 0, 0, 0)); }
         });
         setContentView(v);
