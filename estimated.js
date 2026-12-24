@@ -28,10 +28,6 @@ root.estimated = { stepOf, covered, cut, LEAST };
 if (!root.ahead) return;
 
 const { map, hooks, dressed, WIDE, el, bubble } = ahead, NONE = { type: "FeatureCollection", features: [] }, known = new Map(); let data = NONE, busy = false, again = false, rest = 0, asked = [], timer;
-dressed.push((under, night) => {
-  map.addSource("guess", { type: "geojson", data });
-  map.addLayer({ id: "guess", type: "line", source: "guess", layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["match", ["get", "is"], "Wet", night ? "#7fa0bb" : "#6f90aa", "#4aa3f0"], "line-width": ["interpolate", ["linear"], ["zoom"], 7, ["match", ["get", "is"], "Wet", 1.6, 2.6], 13, ["match", ["get", "is"], "Wet", 3, 5]], "line-dasharray": [2, 1.4] } }, map.getLayer("chosen") ? "chosen" : under); later();
-});
 const draw = d => { data = d; map.getSource("guess")?.setData(d) };
 async function ask(want) {   // the weather at the squares that are not known yet
   const now = Date.now(); asked = asked.filter(t => now - t < 6e5); want = want.slice(0, Math.max(0, FEW - asked.length)); asked.push(...want.map(() => now)); for (let i = 0; i < want.length; i += 50) {
@@ -59,4 +55,9 @@ hooks.guess = e => {
   const n = Math.round((Date.now() - p.t) / 36e5), sum = (l, c) => l.slice(Math.max(0, n - c + 1), n + 1).reduce((a, v) => a + (v ?? 0), 0), snow = sum(p.snow, 72) / 2.54, rain = sum(p.water, 24) / 25.4, inch = v => { const w = units.deep(v); return `${w < .1 ? "under 0.1" : w.toFixed(1)} ${units.inches}` };
   bubble([e.lngLat.lng, e.lngLat.lat], [el("header", {}, el("div", {}, el("h2", { textContent: f.properties.is === "Wet" ? "Wet road possible" : "Snow or ice possible" }), el("div", { textContent: "Estimated from the weather" }))), el("p", { textContent: "No report for this road." }), el("p", { className: "soft", textContent: [`${units.temp(p.temp[n])}${units.degree} now`, snow >= .05 && `${inch(snow)} of snow in 3 days`, rain >= .01 && snow < .05 && `${inch(rain)} of rain in 24 hours`].filter(Boolean).join(", ") })]); return true;
 };
+// Last, as it runs at once where the map is ready before this script
+dressed.push((under, night) => {
+  map.addSource("guess", { type: "geojson", data });
+  map.addLayer({ id: "guess", type: "line", source: "guess", layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["match", ["get", "is"], "Wet", night ? "#7fa0bb" : "#6f90aa", "#4aa3f0"], "line-width": ["interpolate", ["linear"], ["zoom"], 7, ["match", ["get", "is"], "Wet", 1.6, 2.6], 13, ["match", ["get", "is"], "Wet", 3, 5]], "line-dasharray": [2, 1.4] } }, map.getLayer("chosen") ? "chosen" : under); later();
+});
 })(globalThis);

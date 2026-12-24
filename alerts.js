@@ -38,13 +38,6 @@ if (!root.ahead) return;
 const { map, hooks, dressed, el, bubble, date, clock } = ahead, NONE = { type: "FeatureCollection", features: [] }, ask = async (url, ms = 20000) => { const r = await fetch(url, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw Error(r.status); return r.json() };
 let list = [], had = null, timer, turn = 0; const on = () => hooks.alerting(), TONE = (w, a, o) => ["match", ["get", "sort"], "warning", w, "watch", a, o];
 const shapes = () => ({ type: "FeatureCollection", features: on() ? list.map((w, i) => ({ type: "Feature", properties: { i, sort: w.sort, order: { warning: 2, watch: 1 }[w.sort] ?? 0 }, geometry: w.geometry })) : [] });
-dressed.push((under, night) => {
-  const first = map.getStyle().layers.find(l => l.type === "line" && /^(highway|road|bridge|tunnel|railway)/.test(l.id))?.id, color = TONE(night ? "#ff6b62" : "#d32f2f", night ? "#ffa64d" : "#ef7d00", night ? "#e8d05a" : "#c9a400");
-  map.addSource("alerts", { type: "geojson", data: shapes() }); map.addSource("alerts-canada", { type: "raster", tileSize: 512, bounds: [-141, 41.6, -52, 75], attribution: "Environment and Climate Change Canada", tiles: ["https://geo.weather.gc.ca/geomet?service=WMS&version=1.3.0&request=GetMap&layers=Current-Alerts&crs=EPSG:3857&bbox={bbox-epsg-3857}&width=512&height=512&format=image/png&transparent=true"] });
-  map.addLayer({ id: "alerts-canada", type: "raster", source: "alerts-canada", layout: { visibility: on() ? "visible" : "none" }, paint: { "raster-opacity": night ? .28 : .4 } }, first);
-  map.addLayer({ id: "alerts", type: "fill", source: "alerts", layout: { "fill-sort-key": ["get", "order"] }, paint: { "fill-color": color, "fill-opacity": night ? .2 : .17 } }, first);
-  map.addLayer({ id: "alerts-edge", type: "line", source: "alerts", layout: { "line-sort-key": ["get", "order"] }, paint: { "line-color": color, "line-width": 1.3, "line-opacity": .85 } }, first); later();
-});
 async function load() {
   if (!ahead.ready || !map.getSource("alerts")) return; map.setLayoutProperty("alerts-canada", "visibility", on() ? "visible" : "none"); if (!on()) { map.getSource("alerts").setData(NONE); return } if (document.hidden) return;
   const b = map.getBounds(), w = b.getEast() - b.getWest(), h = b.getNorth() - b.getSouth(), zoom = map.getZoom(), inside = had && had.box[0] <= b.getWest() && had.box[1] <= b.getSouth() && had.box[2] >= b.getEast() && had.box[3] >= b.getNorth() && zoom - had.zoom < 2;
@@ -60,4 +53,12 @@ hooks.alert = e => {
   if (!north) { bubble([lng, lat], [box]); return true } const wait = el("p", { textContent: "Loading…" }); box.append(wait); bubble([lng, lat], [box]);
   ask(canada(lng, lat)).then(a => { const l = readCanada(a, Date.now()); wait.replaceWith(...l.length ? sorted(once(l)).map(one) : [here.length ? "" : el("p", { textContent: "No weather warning here." })]) }, () => { wait.textContent = "The warnings could not be loaded." }); return true;
 };
+// Last, as it runs at once where the map is ready before this script
+dressed.push((under, night) => {
+  const first = map.getStyle().layers.find(l => l.type === "line" && /^(highway|road|bridge|tunnel|railway)/.test(l.id))?.id, color = TONE(night ? "#ff6b62" : "#d32f2f", night ? "#ffa64d" : "#ef7d00", night ? "#e8d05a" : "#c9a400");
+  map.addSource("alerts", { type: "geojson", data: shapes() }); map.addSource("alerts-canada", { type: "raster", tileSize: 512, bounds: [-141, 41.6, -52, 75], attribution: "Environment and Climate Change Canada", tiles: ["https://geo.weather.gc.ca/geomet?service=WMS&version=1.3.0&request=GetMap&layers=Current-Alerts&crs=EPSG:3857&bbox={bbox-epsg-3857}&width=512&height=512&format=image/png&transparent=true"] });
+  map.addLayer({ id: "alerts-canada", type: "raster", source: "alerts-canada", layout: { visibility: on() ? "visible" : "none" }, paint: { "raster-opacity": night ? .28 : .4 } }, first);
+  map.addLayer({ id: "alerts", type: "fill", source: "alerts", layout: { "fill-sort-key": ["get", "order"] }, paint: { "fill-color": color, "fill-opacity": night ? .2 : .17 } }, first);
+  map.addLayer({ id: "alerts-edge", type: "line", source: "alerts", layout: { "line-sort-key": ["get", "order"] }, paint: { "line-color": color, "line-width": 1.3, "line-opacity": .85 } }, first); later();
+});
 })(globalThis);
