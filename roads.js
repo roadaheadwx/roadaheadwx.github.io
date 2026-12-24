@@ -43,7 +43,7 @@ function caLanes(file) {   // only what has started and not ended, on the road i
     const full = q.typeOfClosure === "Full", ramp = q.facility === "Connector", closed = full && !ramp, wait = +q.estimatedDelay, where = b.beginFreeFormDescription || b.beginLocationName, there = e.endFreeFormDescription || e.endLocationName;
     const title = closed ? "Road closed" : full ? "Connector closed" : q.typeOfClosure === "One-Way Traffic" ? "One-way traffic" : q.typeOfClosure === "Moving" ? "Moving roadwork" : "Lanes closed";
     return [{ id: "ca-lc-" + c.index, src: "CA", kind: closed ? "closed" : "work", level: closed ? 1 : q.typeOfClosure === "Moving" ? 1 : 2, road: caRoad(b.beginRoute, b.beginRouteSuffix), title, text: plain([high(q.typeOfWork?.toLowerCase()), where && (there && there !== where ? `${where} to ${there}` : where) + (b.beginNearbyPlace ? `, near ${b.beginNearbyPlace}` : ""), !full && +q.lanesClosed && +q.totalExistingLanes ? `${q.lanesClosed} of ${q.totalExistingLanes} lanes closed` : "", wait > 0 ? `About ${wait} minutes of delay` : ""].filter(Boolean).join(". ") + "."),
-      at: epoch(q.code1097.code1097Timestamp?.code1097Epoch), from: epoch(t.closureStartEpoch), until: t.isClosureEndIndefinite === "true" ? null : epoch(t.closureEndEpoch), ...(z && Math.hypot(z[0] - p[0], z[1] - p[1]) > .002 && Math.hypot(z[0] - p[0], z[1] - p[1]) < .05 ? { l: [[p, z]] } : { p }) }];
+      at: epoch(q.code1097.code1097Timestamp?.code1097Epoch), from: epoch(t.closureStartEpoch), until: t.isClosureEndIndefinite === "true" ? null : epoch(t.closureEndEpoch), ...(z && Math.hypot(z[0] - p[0], z[1] - p[1]) > .002 && Math.hypot(z[0] - p[0], z[1] - p[1]) < .05 ? { l: [[p, z]] } : { p }), ...(z && z.join() !== p.join() ? { ends: [p, z] } : {}) }];
   });
 }
 
@@ -56,7 +56,7 @@ function bcEvents(file) {
     const g = shape(e.geography); if (!g) return []; const road = e.roads?.[0], said = plain(e.description), text = said.replace(/\s*(Last|Next) update:? .*?\d(am|pm)( [A-Z]{2,4})?\./gi, "").trim(), shut = (e.roads ?? []).some(r => r.state === "CLOSED") || SHUT.test(text), times = shut && /intermittent|\bfrom \d+(:\d+)? ?[ap]m to \d|\d ?[ap]m ?- ?\d+ ?[ap]m|\bno closures\b/i.test(text), closed = shut && !times, type = e.event_type, words = text.split(/ (?:between|from|at|on|for) /i)[0];
     const kind = closed ? "closed" : type === "ROAD_CONDITION" ? "surface" : type === "CONSTRUCTION" ? "work" : "incident", part = times && kind === "work", level = kind === "surface" ? icy.test(words) ? 3 : slick.test(words) ? 2 : 1 : kind === "work" && !part && e.severity !== "MAJOR" ? 1 : kind === "work" ? 2 : 1;
     const ferry = /\bferry\b/i.test(text) && !/^highway/i.test(road?.name ?? "");
-    return [{ id: "bc-" + (e.id ?? "").split("/").at(-1), src: "BC", kind, level, road: road?.name ?? "", title: closed ? ferry ? "Ferry not running" : "Road closed" : kind === "surface" ? high(words.replace(/,? and /g, ", ").toLowerCase()) : times ? "Closed at times" : kind === "work" ? "Roadwork" : "Incident", text, at: time(e.updated), from: utc(e.schedule?.intervals?.[0]?.split("/")[0]), until: utc(e.schedule?.intervals?.[0]?.split("/")[1]), ...g }];
+    return [{ id: "bc-" + (e.id ?? "").split("/").at(-1), src: "BC", kind, level, road: road?.name ?? "", title: closed ? ferry ? "Ferry not running" : "Road closed" : kind === "surface" ? high(words.replace(/,? and /g, ", ").toLowerCase()) : times ? "Closed at times" : kind === "work" ? "Roadwork" : words.length < 34 ? high(words.replace(/[.,:;].*$/s, "")) || "Incident" : "Incident", text, at: time(e.updated), from: utc(e.schedule?.intervals?.[0]?.split("/")[0]), until: utc(e.schedule?.intervals?.[0]?.split("/")[1]), ...g }];
   });
 }
 
@@ -167,6 +167,12 @@ const HELD = {}; for (const id of ["MT", "AK"]) { HELD[id] = SOURCES[id]; delete
 SOURCES.ND.site = true; const FILE = "https://roadaheadwx.github.io/roads.json", direct = id => !SOURCES[id].site && !SOURCES[id].open;
 const HOSTS = [...new Set([FILE, ...Object.keys(SOURCES).filter(direct).flatMap(id => SOURCES[id].parts().map(p => p[1]))].map(u => new URL(u).host))];
 const OLD = 14 * 864e5, yearly = r => r.kind === "closed" && (/winter clos|for the season|seasonal/i.test(r.title + " " + r.text) || !!r.at && Date.now() - r.at > OLD);   // closed every winter or for weeks: no news, so after chains and incidents
+/** What an incident is, for its symbol: by its title, then by what is said first; null when that is not clear. Emergency work also among the roadwork */
+const TYPES = [["crash", /\b(crash|collision|accident|overturned|jackknifed)/], ["fire", /\b(fire|smoke)\b/], ["water", /flood|high water|water (over|on|across)|washout|washed out/], ["slide", /slide\b|rock ?fall|avalanche|erosion|sunken|sinkhole|slip-?out/], ["animal", /animal|wildlife|livestock|cattle|\bdeer\b|\belk\b/], ["stalled", /disabled|stalled|breakdown|vehicle recovery|abandoned|spun out/], ["repair", /emergency (maintenance|road ?work|work|repair|construction)|urgent repair/], ["hazard", /hazard on|debris|tree|power ?line|spill|pothole|rough road|road breakup|obstruction|object/], ["weather", /snow|winter|weather|\bfog|wind|visibility|\bice\b|\bicy\b|\bdust\b/], ["notice", /notice|advisory|special event|report\b|closure reported|information/]];
+function type(r) {
+  if (r.kind === "work") return /\bemergency (maintenance|road ?work|work|repair|construction)/i.test(`${r.title}. ${r.text}`) ? "repair" : null; if (r.kind !== "incident") return null;
+  const find = s => TYPES.find(([, q]) => q.test(s.toLowerCase()))?.[0], first = find(r.title); return (!first || first === "notice" ? find(r.text.split(/[.,;]/)[0].slice(0, 90)) : null) ?? first ?? null;
+}
 /** What lies on the road by the words of a report: { on, part: only in places, base: what is between, null when not said } */
 function ground(r) {
   const s = `${r.title}`.toLowerCase().replace(/(limited )?visibility with snow|\bsnowing\b|blowing snow|snow plows?/g, " "), ice = /\b(ice|icy|frost)/.test(s), snow = /snow|drift/.test(s), base = /\bwet\b/.test(s) ? "Wet" : /\b(dry|bare)\b/.test(s) ? "Bare or dry" : null;
@@ -175,5 +181,5 @@ function ground(r) {
 }
 const rank = r => KINDS.indexOf(r.kind) * 10 - r.level + (yearly(r) ? 25 : 0) + (r.kind === "surface" && r.level < 2 ? 40 : 0) + (r.kind === "work" && r.level < 2 ? 5 : 0);   // the worst first
 const middle = r => { if (r.p) return r.p; const l = r.l.reduce((a, b) => b.length > a.length ? b : a), long = l.map((q, i) => i ? Math.hypot((q[0] - l[i - 1][0]) * .7, q[1] - l[i - 1][1]) : 0); let left = long.reduce((a, b) => a + b, 0) / 2; for (let i = 1; i < l.length; i++) { if (left <= long[i]) { const f = long[i] ? left / long[i] : 0; return [l[i - 1][0] + f * (l[i][0] - l[i - 1][0]), l[i - 1][1] + f * (l[i][1] - l[i - 1][1])] } left -= long[i] } return l[0] };
-root.roads = { NUMBERED, waPasses, waAlerts, iaWinter, chpLog, highways, footing, HOSTS, FILE, direct, ground, KINDS, SOURCES, HELD, caChains, caLanes, bcEvents, workZones, mtEvents, mtSurface, mtPlace, waRoad, merged, thin, shape, local, plain, rank, yearly, middle };
+root.roads = { NUMBERED, waPasses, waAlerts, iaWinter, chpLog, highways, footing, HOSTS, FILE, direct, ground, type, KINDS, SOURCES, HELD, caChains, caLanes, bcEvents, workZones, mtEvents, mtSurface, mtPlace, waRoad, merged, thin, shape, local, plain, rank, yearly, middle };
 })(globalThis);

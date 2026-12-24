@@ -11,7 +11,21 @@ const KIND = {
   surface: ["Snow and ice", "#1565c0", '<path stroke="#fff" stroke-width="1.9" stroke-linecap="round" d="M12 6v12M6.8 9l10.4 6M17.2 9 6.8 15"/>'],
   work: ["Roadwork", "#f2b705", '<path fill="#222" d="M10.6 6.5h2.8l3.4 10H7.2z"/><path stroke="#f2b705" stroke-width="1.6" d="M9 12.6h6"/>'],
   limit: ["Vehicle limits", "#546571", '<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 8v8M18 8v8M8.5 12h7"/>'] };
-const sign = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${KIND[k][1]}" stroke="#fff" stroke-width="1.6"/>${KIND[k][2]}</svg>`)}`, off = new Set(kept.off ?? ["limit"]);
+// The kinds of incident, in the color of the incidents
+const W2 = 'fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"', TYPE = {
+  crash: ["Crash", '<path fill="#fff" d="m12 4 1.9 4.4L18 6l-1.3 4.4 4.3 1.6-4.3 1.6L18 18l-4.1-2.4L12 20l-1.9-4.4L6 18l1.3-4.4L3 12l4.3-1.6L6 6l4.1 2.4z"/>'],
+  stalled: ["Stalled vehicle", '<path fill="#fff" d="M5 15.2v-2.7l1.9-.7L8.7 8.4h6.6l1.8 3.4 1.9.7v2.7z"/><circle cx="8.6" cy="15.6" r="1.7" fill="#fff" stroke="#c74a00"/><circle cx="15.4" cy="15.6" r="1.7" fill="#fff" stroke="#c74a00"/>'],
+  fire: ["Fire", '<path fill="#fff" d="M12.6 4.5c.6 2.6 4.6 4.6 4.6 8.700a5.2 5.2 0 0 1-10.4 0c0-2 1-3.3 2-4.3.2 1.2.7 1.9 1.4 2.2-.2-2.5.7-5 2.4-6.600z"/>'],
+  water: ["Water on the road", `<path ${W2} d="M5.5 9c1.6-1.6 2.7-1.6 4.3 0s2.7 1.6 4.3 0 2.7-1.6 4.3 0M5.5 14c1.6-1.6 2.7-1.6 4.3 0s2.7 1.6 4.3 0 2.7-1.6 4.3 0"/>`],
+  slide: ["Slide or rocks", '<path fill="#fff" d="M5 18V7l12 11z"/><circle cx="13.6" cy="8" r="1.9" fill="#fff"/><circle cx="17.2" cy="12" r="1.5" fill="#fff"/>'],
+  animal: ["Animal on the road", '<g fill="#fff"><ellipse cx="12" cy="15" rx="3.7" ry="3"/><circle cx="6.9" cy="11.6" r="1.6"/><circle cx="10" cy="8.5" r="1.7"/><circle cx="14" cy="8.5" r="1.7"/><circle cx="17.1" cy="11.6" r="1.6"/></g>'],
+  hazard: ["Hazard on the road", `<path ${W2} d="m12 5.5 6.3 11H5.700z"/><path ${W2} d="M12 10v2.600M12 14.700v.1"/>`],
+  weather: ["Weather", '<path fill="#fff" d="M8 13.500a2.7 2.7 0 0 1 .2-5.4 4 4 0 0 1 7.5.7 2.4 2.4 0 0 1 .3 4.700z"/><path stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="m8.8 16-.7 1.500M12.3 16l-.7 1.500M15.8 16l-.7 1.5"/>'],
+  repair: ["Emergency road work", '<path fill="#fff" d="M17.9 8.3 15.6 10.6 13.4 8.4 15.7 6.100a4 4 0 0 0-5.2 5.100L5.8 15.900a1.6 1.6 0 0 0 2.3 2.300L12.8 13.500a4 4 0 0 0 5.1-5.200z"/>'],
+  notice: ["Notice", '<path stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="M12 11.300v5.700M12 7v.1"/>'] };
+for (const k in TYPE) TYPE[k].splice(1, 0, KIND.incident[1]); TYPE.urgent = ["Emergency road work", KIND.work[1], TYPE.repair[2].replace("#fff", "#222")];
+const face = r => { const t = roads.type(r); return t ? r.kind === "work" ? "urgent" : t : r.kind };   // the symbol of a report
+const sign = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${(KIND[k] ?? TYPE[k])[1]}" stroke="#fff" stroke-width="1.6"/>${(KIND[k] ?? TYPE[k])[2]}</svg>`)}`, off = new Set(kept.off ?? ["limit"]);
 const dark = matchMedia("(prefers-color-scheme:dark)"), phone = matchMedia("(max-width:760px)"), TILES = "https://tiles.openfreemap.org/styles/";
 
 const hooks = {}; let every = [], data = null, areas = null, reports = [], byId = new Map(), chosen = null, failed = false;
@@ -39,14 +53,14 @@ const none = { type: "FeatureCollection", features: [] }, LEVEL = ["get", "level
 const line = k => ({ type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: k.l } });
 function features() {
   const lines = [], points = [];
-  for (const r of reports) if (shown(r)) { const p = { id: r.id, kind: r.kind, level: r.level, sort: roads.rank(r) }; if (r.l) lines.push({ ...line(r), properties: p }); if (listed(r)) points.push({ type: "Feature", properties: p, geometry: { type: "Point", coordinates: roads.middle(r) } }) }
+  for (const r of reports) if (shown(r)) { const p = { id: r.id, kind: r.kind, icon: face(r), level: r.level, sort: roads.rank(r) }; if (r.l) lines.push({ ...line(r), properties: p }); if (listed(r)) points.push({ type: "Feature", properties: p, geometry: { type: "Point", coordinates: roads.middle(r) } }) }
   return [{ type: "FeatureCollection", features: lines }, { type: "FeatureCollection", features: points }];
 }
 map.on("styleimagemissing", e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }) });   // the dark style names a dot that it does not have
 const dressed = []; let ready = false;
 async function dress() {   // the layers over a style, again after each change of style
   ready = false; map.setStyle(await style(), { diff: false }); await new Promise(r => map.once("style.load", r));
-  await Promise.all(Object.keys(KIND).map(k => new Promise((ok, no) => { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage(k)) map.addImage(k, i, { pixelRatio: 2 }); ok() }; i.onerror = no; i.src = sign(k) })));
+  await Promise.all([...Object.keys(KIND), ...Object.keys(TYPE)].map(k => new Promise((ok, no) => { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage(k)) map.addImage(k, i, { pixelRatio: 2 }); ok() }; i.onerror = no; i.src = sign(k) })));
   const all = map.getStyle().layers, road = all.findLastIndex(l => l.type !== "symbol" && /^(highway|road|bridge|tunnel|railway)/.test(l.id)), under = all.find((l, i) => i > road && l.type === "symbol")?.id, night = dark.matches;
   if (kept.photo) { const first = all.find(l => l.type === "line" && /^(highway|road|bridge|tunnel|railway)/.test(l.id))?.id, on = (id, tiles, minzoom, maxzoom, size, attribution) => { map.addSource(id, { type: "raster", tiles: [tiles], tileSize: size, maxzoom, bounds: [-180, 15, -45, 75], attribution }); map.addLayer({ id, type: "raster", source: id, minzoom }, first) };
     on("photo0", "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg", 0, 15, 256, '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX (Copernicus Sentinel data 2016)'); map.addSource("photo1", { type: "raster", tiles: ["https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, minzoom: 10, maxzoom: 16, bounds: [-125, 24, -66.5, 49.4], attribution: "USGS The National Map" }); map.addLayer({ id: "photo1", type: "raster", source: "photo1", minzoom: 10 }, first);
@@ -54,10 +68,13 @@ async function dress() {   // the layers over a style, again after each change o
   map.addSource("none", { type: "geojson", data: none }); map.addSource("lines", { type: "geojson", data: none }); map.addSource("points", { type: "geojson", data: none }); map.addSource("chosen", { type: "geojson", data: none });
   map.addLayer({ id: "none", type: "fill", source: "none", paint: { "fill-color": night ? "#04070a" : "#8b97a1", "fill-opacity": night ? .62 : .38 } }, under);
   map.addLayer({ id: "chosen", type: "line", source: "chosen", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": night ? "#fff" : "#111", "line-width": WIDE(9, 16) } }, under);
+  // Closed roads, chain controls and roadwork lie over the road, and over the route, with an edge of their own; a closed road is striped
+  const OVER = ["match", ["get", "kind"], ["closed", "chains", "work"], true, false], SORT = ["-", 0, ["get", "sort"]]; map.addLayer({ id: "over-edge", type: "line", source: "lines", filter: OVER, layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": night ? "#0a1a2b" : "#fff", "line-width": WIDE(8, 15) } }, under);
   map.addLayer({ id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["-", 0, ["get", "sort"]] }, paint: {
     "line-color": ["match", ["get", "kind"], "surface", ["match", LEVEL, 0, night ? "#5d8a68" : "#7fa98a", 1, night ? "#6f8fa8" : "#7d9db6", 2, "#4aa3f0", "#1553b0"], ...Object.entries(KIND).filter(([k]) => k !== "surface").flatMap(([k, v]) => [k, v[1]]), "#888"],
-    "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 1.6, 3.4], 12, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 4, 8]] } }, under);
-  map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
+    "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 1.6, OVER, 5, 3.4], 12, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 4, OVER, 10, 8]] } }, under);
+  map.addLayer({ id: "shut", type: "line", source: "lines", filter: ["==", ["get", "kind"], "closed"], paint: { "line-color": "#fff", "line-width": WIDE(2, 4), "line-dasharray": [1.6, 2.2] } }, under);
+  map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "icon"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
   map.addLayer({ id: "worst", type: "symbol", source: "points", filter: ["==", ["get", "kind"], "closed"], layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "icon-allow-overlap": true, "icon-ignore-placement": true } });
   for (const f of dressed) f(under, night); ready = true; paint();
 }
@@ -79,7 +96,7 @@ const has = id => { const s = roads.SOURCES[id]; return data?.sources[id]?.keyed
 const starts = r => r.from !== null && r.from > Date.now();
 function list() {
   if (!data) return; const b = view(), here = reports.filter(r => listed(r) && touches(r, b)).sort((x, y) => roads.rank(x) - roads.rank(y) || (y.at ?? 0) - (x.at ?? 0)), on = areasIn(b);
-  $("list").replaceChildren(...here.slice(0, MANY).map(r => el("li", {}, el("button", { onclick: () => choose(r.id, true) }, el("img", { src: sign(r.kind), alt: KIND[r.kind][0] }), el("span", {}, el("b", { textContent: r.file ? r.title : [r.road, r.title].filter(Boolean).join(": ") }), starts(r) ? el("span", { textContent: `Starts ${clock(r.from)}` }) : "", el("span", { textContent: r.file ? r.road : r.text }))))));
+  $("list").replaceChildren(...here.slice(0, MANY).map(r => el("li", {}, el("button", { onclick: () => choose(r.id, true) }, el("img", { src: sign(face(r)), alt: (KIND[face(r)] ?? TYPE[face(r)])[0] }), el("span", {}, el("b", { textContent: r.file ? r.title : [r.road, r.title].filter(Boolean).join(": ") }), starts(r) ? el("span", { textContent: `Starts ${clock(r.from)}` }) : "", el("span", { textContent: r.file ? r.road : r.text }))))));
   $("gaps").replaceChildren(...gaps(on).map(([t, u]) => el("li", {}, t + " ", u ? el("a", { href: u, target: "_blank", rel: "noopener", textContent: "Official map" }) : el("button", { className: "link", textContent: "See what is missing", onclick: about }))));
   $("more").hidden = here.length > 0 && here.length <= MANY; $("more").textContent = here.length ? `${here.length - MANY} more. Zoom in to see them.` : !on.length ? "No reports are collected for this part of the map." : "Nothing reported here.";
 }
@@ -91,7 +108,7 @@ const back = () => el("button", { className: "back", textContent: "‹ Back", on
 function choose(id, go) {
   chosen = id; const r = byId.get(id); if (!r) { show("all"); list(); paint(); return }
   const s = roads.SOURCES[r.src], part = Object.values(data.sources[r.src].parts).find(p => p.list.some(q => q.id === id)), facts = [starts(r) ? `Starts ${clock(r.from)}` : "", r.until ? `Until ${clock(r.until)}` : "", r.file ? `${s.by} list of ${ago(r.at)}` : r.at ? `Reported ${when(r.at)}, checked ${ago(part.made)}` : `Checked ${ago(part.made)}`].filter(Boolean);
-  $("one").replaceChildren(back(), el("header", {}, el("img", { src: sign(r.kind), alt: "" }), el("div", {}, el("h2", { textContent: r.title }), el("div", { textContent: r.road }))), r.text ? el("p", { textContent: r.text }) : "", ...facts.map(f => el("p", { className: "soft", textContent: f })), el("p", {}, el("a", { href: s.page, target: "_blank", rel: "noopener", textContent: `${s.by}: official map` })));
+  $("one").replaceChildren(back(), el("header", {}, el("img", { src: sign(face(r)), alt: "" }), el("div", {}, el("h2", { textContent: r.title }), el("div", { textContent: r.road }))), r.text ? el("p", { textContent: r.text }) : "", ...facts.map(f => el("p", { className: "soft", textContent: f })), el("p", {}, el("a", { href: s.page, target: "_blank", rel: "noopener", textContent: `${s.by}: official map` })));
   low(false); show("one"); pad(); paint();
   if (go) { const all = r.l ? r.l.flat() : [r.p], xs = all.map(p => p[0]), ys = all.map(p => p[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 60, maxZoom: Math.max(11, map.getZoom()), duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 700 }) }
 }
@@ -115,7 +132,8 @@ function age() { $("age").textContent = !data ? failed ? "Reports could not be l
 const GET = window.RoadAheadApp?.get ? "/get/" : null; const asked = {}; let known; const land = new Promise(r => known = r);   // only the areas in view, or ahead during a drive
 async function collected() {
   await land; const mine = async (url, as) => { const r = await fetch(GET + encodeURIComponent(url), { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw Error(r.status); return { body: await r[as](), made: Date.parse(r.headers.get("last-modified")) || Date.now() } }, c = await caches.open("reports"); let was = data ?? await c.match("/reports").then(r => r?.json()).catch(() => null) ?? null; if (was && !data) { data = was; use() }
-  const t = Date.now(), wanted = (hooks.sources?.() ?? areasIn(view())).filter(id => t - (was?.sources[id]?.asked ?? 0) > 10 * 6e4 && t - (asked[id] ?? 0) > (roads.direct(id) ? 4 : 15) * 6e4); if (!wanted.length) return was; for (const id of wanted) asked[id] = t; const own = wanted.filter(roads.direct), rest = wanted.filter(id => !own.includes(id)), [fresh, file] = await Promise.all([gather.all(was, t, mine, own), rest.length ? mine(roads.FILE, "json").then(a => a.body.sources, () => null) : null]);
+  const t = Date.now(), wanted = (hooks.sources?.() ?? areasIn(view())).filter(id => t - (was?.sources[id]?.asked ?? 0) > 10 * 6e4 && t - (asked[id] ?? 0) > (roads.direct(id) ? 4 : 15) * 6e4); if (!wanted.length) return was; for (const id of wanted) asked[id] = t; const own = wanted.filter(roads.direct), rest = wanted.filter(id => !own.includes(id)), [fresh, file] = await Promise.all([gather.all(was, t, mine, own), rest.length || own.some(id => id === "CA" || id === "WA") ? mine(roads.FILE, "json").then(a => a.body.sources, () => null) : null]);
+  for (const id of ["CA", "WA"]) if (own.includes(id) && file?.[id]) { const known = new Map(Object.values(file[id].parts).flatMap(p => p.list).filter(r => r.l).map(r => [r.id, r.l])); for (const r of Object.values(fresh.sources[id].parts).flatMap(p => p.list)) if (known.has(r.id)) { r.l = known.get(r.id); delete r.p } }   // which stretch it is, the collector works out
   for (const id of rest) { const s = file?.[id]; if (!file) asked[id] = t - 13 * 6e4; if (s) fresh.sources[id] = s; else if (!fresh.sources[id]) fresh.sources[id] = { asked: 0, missing: ["file"], old: [], parts: {} } }
   const got = { made: fresh.made, sources: { ...data?.sources, ...Object.fromEntries(Object.entries(fresh.sources).filter(([id]) => wanted.includes(id) || !data?.sources[id])) } }; if ((!rest.length || !file) && wanted.map(id => got.sources[id]).every(s => s.missing.length + s.old.length && !Object.keys(s.parts).some(p => !s.old.includes(p)))) throw Error("nothing"); await c.put("/reports", new Response(JSON.stringify(got))); return got;
 }
@@ -133,5 +151,5 @@ map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRendered
 map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines"] }).length ? "pointer" : "" });
 const start = () => dress().catch(() => { $("age").textContent = "The map could not be loaded"; setTimeout(start, 15000) }); start(); dark.addEventListener("change", start);
 fetch("areas.json").then(r => r.json()).then(a => { for (const id in a.areas) if (!roads.SOURCES[id]) { a.none.coordinates.push(...a.areas[id].map(q => [q])); delete a.areas[id] } areas = a; paint(); list() }).catch(() => {}).finally(() => known()); pad(); if (!kept.view) map.fitBounds([[-125, 34], [-106, 52]], { animate: false, padding: 10 }); age(); load();
-window.ahead = { map, choose, show, low, pad, sign, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
+window.ahead = { map, choose, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
 })();
