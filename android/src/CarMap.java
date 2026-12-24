@@ -51,7 +51,10 @@ final class CarMap extends Page implements SurfaceCallback {
         on = this;
         begin();
         car.getCarService(AppManager.class).setSurfaceCallback(this);
-        car.getCarService(NavigationManager.class).setNavigationManagerCallback(new NavigationManagerCallback() { @Override public void onStopNavigation() { run("window.car?.end()"); } });
+        car.getCarService(NavigationManager.class).setNavigationManagerCallback(new NavigationManagerCallback() { 
+            /** Another app navigates now. The library also calls this when the car is left: then the drive goes back to the phone, see end() */
+            @Override public void onStopNavigation() { main.post(() -> { if (on == CarMap.this) run("window.car?.end()"); }); }
+        });
     }
 
     /** With the app's own colors, as on the phone: the page is dark in them */
