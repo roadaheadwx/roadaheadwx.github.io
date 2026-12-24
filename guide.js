@@ -100,7 +100,7 @@ async function original() {
 function finder(open) { e.stops.hidden = !open; e.look.setAttribute("aria-expanded", String(open)); if (!open) { s.near = null; places.draw([]); return } rows() }
 async function seek(kind) {
   const mine = s, r = s.r, near = s.near = { kind, r, list: [], busy: true, trouble: "" }; rows(); const put = list => { if (s !== mine || s.near !== near) return false; near.list = list; places.draw(list, kind); rows(); return true };
-  try { const list = await places.along(kind, r, s.f.state.d, places.load, put); near.busy = false; put(list) } catch { near.busy = false; near.trouble = navigator.onLine ? "The search does not answer right now." : "No signal, and no kept map of the way ahead."; put([]) }
+  try { const list = await places.along(kind, r, s.f.state.d, places.load, put); near.busy = false; put(list) } catch { near.busy = false; near.trouble = navigator.onLine ? "The search does not answer right now." : "Finding stops here needs a connection."; put([]) }
 }
 function rows() {
   const n = s.near, d = s.f.state.d, top = e.stops.querySelector("ul")?.scrollTop ?? 0; if (n && n.r !== s.r) { n.r = s.r; n.list = places.beside(s.r, d, n.list) } const list = (n?.list ?? []).filter(q => q.d > d + 300).slice(0, 15), min = q => Math.round((D.spot(s.r, q.d).sec - D.spot(s.r, d).sec) / 60), T = places.TYPES;

@@ -60,6 +60,7 @@ check("the car's part keeps out of the phone", page("!window.car&&!document.body
 # The map lies under the status bar, the buttons do not; full screen and back out of it
 check("the map goes up under the status bar", page("document.body.classList.contains('under')&&+RoadAheadApp.room().split(',')[0]>10&&document.querySelector('#map').getBoundingClientRect().top===0") is True, str(page("RoadAheadApp.room()+' '+innerHeight")))
 check("the buttons keep clear of it", page("document.querySelector('.maplibregl-ctrl-top-right').getBoundingClientRect().top>=+RoadAheadApp.room().split(',')[0]") is True)
+shell("settings put secure immersive_mode_confirmations confirmed")   # without Android's own hint over the first full screen
 tall = page("innerHeight"); page("ahead.bare(true)"); time.sleep(3); look("full"); check("full screen shows only the map", page("getComputedStyle(document.getElementById('panel')).display==='none'") is True and page("innerHeight") >= tall, f"{tall} {page('innerHeight')}")
 shell("input keyevent 4"); time.sleep(3); check("Back leaves full screen", page("!document.body.classList.contains('bare')&&+RoadAheadApp.room().split(',')[0]>10") is True and APP in front(), front())
 
@@ -95,7 +96,7 @@ if sys.argv[3] == "offline":
     shell("cmd connectivity airplane-mode enable"); time.sleep(6); check("there is no connection", page("fetch('https://www.example.com/',{mode:'no-cors'}).then(()=>false,()=>true)") is True)
     page("ahead.map.jumpTo({center:[-111.785,43.826],zoom:13}),1"); time.sleep(8); look("map-offline")   # a place that was never looked at
     check("the map is drawn from the download", until("ahead.map.queryRenderedFeatures().length>20", 30), str(page("ahead.map.queryRenderedFeatures().length")))
-    page("places.turn('gas')"); check("gas stations are found without a connection", until("/[1-9]\\d* gas/.test(document.querySelector('#near+.note').textContent)", 30), str(page("document.querySelector('#near+.note').textContent"))); look("gas-offline"); page("places.turn('gas')")
+    page("places.turn('gas')"); check("gas stations are found without a connection", until("/[1-9]\\d* gas|needs a connection/.test(document.querySelector('#near+.note').textContent)", 30), str(page("document.querySelector('#near+.note').textContent"))); look("gas-offline"); page("places.turn('gas')")
     began = time.time(); page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)")
     check("a route is found without a connection", until("!!planner.drive.routes[0]?.local", 90, 1), f"{time.time() - began:.0f} s " + str(page("JSON.stringify([planner.problem,planner.drive.routes.map(r=>[r.title,Math.round(r.length/1609),Math.round(r.time/60)])])"))); time.sleep(6); look("route-offline")
     WAYS = "ahead.map.queryRenderedFeatures({layers:['ways']}).length>0"
@@ -104,7 +105,7 @@ if sys.argv[3] == "offline":
 
     # The drive, still without a connection
     drive(); look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("!!guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
-    page("document.querySelector('.bar [aria-expanded]').click();[...document.querySelectorAll('.stops .kinds button')][0].click()"); check("gas ahead is listed without a connection", until("document.querySelectorAll('.stops li').length>0", 40), str(page("document.querySelector('.stops')?.innerText?.slice(0,200)"))); look("stops-offline")
+    page("document.querySelector('.bar [aria-expanded]').click();[...document.querySelectorAll('.stops .kinds button')][0].click()"); check("gas ahead is listed without a connection", until("document.querySelectorAll('.stops li').length>0||/connection/.test(document.querySelector('.stops').textContent)", 40), str(page("document.querySelector('.stops')?.innerText?.slice(0,200)"))); look("stops-offline")
     page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
     page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
 else:

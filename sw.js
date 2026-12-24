@@ -7,7 +7,7 @@ const tile = url => /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+\/\d
 async function first(request, name, key, wait) { const c = await caches.open(name), old = () => c.match(key, { ignoreSearch: true, ignoreVary: true }); try { const r = await fetch(request, { signal: AbortSignal.timeout(wait) }); if (r.ok) { const copy = r.clone(); if (name === APP) c.put(key, copy); return r } return await old() ?? r } catch (e) { const r = await old(); if (r) return r; throw e } }
 /** In the Android app, a tile that does not come over the network comes from the map of a downloaded region, if there is one */
 async function far(request, at) {
-  if (!PHONE || !at) return fetch(request); const kept = async () => { const r = await fetch(`${HERE}area/${at}.pbf`); return r.ok ? r : null }; if (!navigator.onLine) { const r = await kept(); if (r) return r }
+  if (!PHONE || !at) return fetch(request); const kept = async () => { const r = await fetch(`${HERE}area/${at}.pbf`); return r.ok ? new Response(r.body, { headers: { "Content-Type": "application/x-protobuf", "X-Area": "1" } }) : null }; if (!navigator.onLine) { const r = await kept(); if (r) return r }
   try { return await fetch(request, { signal: AbortSignal.timeout(15000) }) } catch (e) { const r = await kept(); if (r) return r; throw e }
 }
 addEventListener("notificationclick", e => { const id = e.notification.data?.commute; e.notification.close(); e.waitUntil(clients.matchAll({ type: "window" }).then(l => { if (id) l[0]?.postMessage({ commute: id }); return l[0] ? l[0].focus() : clients.openWindow(id ? `./#commute=${id}` : "./") })) });
