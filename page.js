@@ -111,7 +111,7 @@ let timer; const later = () => { clearTimeout(timer); timer = setTimeout(list, 1
 
 // ---- One report
 const short = () => $("panel").classList.toggle("short", !kept.list && !$("all").hidden);   // no list: the panel is only as high as what is in it
-function show(which) { for (const id of ["all", "one", "about", "trip"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip"); short(); $("scroll").scrollTop = 0 }
+function show(which) { for (const id of ["all", "one", "about", "trip", "commute"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip" || which === "commute"); short(); $("scroll").scrollTop = 0 }
 const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => { chosen = null; paint(); if (hooks.back?.()) return; choose(null) } });
 let pop = null; const unpop = () => { const p = pop; pop = null; p?.remove() };   // the details over the map, while the list is off
 /** Moves the map until the whole popup can be seen beside the panel and the buttons */
@@ -150,7 +150,7 @@ $("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad();
 // What the map shows: chosen in the menu of the layers; the row in the panel says what is on and opens the menu
 const ROADS = [["surface", "Snow and ice", "Reported"], ["bare", "Dry and wet", "Reported"], ["guess", "Estimated", ""]], SKY = ["alerts", "Weather warnings", "Warnings, watches, advisories"], TILES_ON = Object.entries(KIND).filter(([k]) => k !== "surface");
 const turn = k => { off.has(k) ? off.delete(k) : off.add(k); kept.off = [...off]; keep(); said(); paint(); list(); hooks.guessed?.(); hooks.warnings?.() };
-const row = ([k, name, text]) => { const tick = el("input", { type: "checkbox", onchange: () => turn(k) }); tick.setAttribute("role", "switch"); tick.dataset.k = k; return el("label", {}, el("i", { className: "line " + k }), el("span", {}, name, el("small", { textContent: text })), tick) };
+const row = ([k, name, text]) => { const tick = el("input", { type: "checkbox", onchange: () => turn(k) }); tick.setAttribute("role", "switch"); tick.dataset.k = k; return el("label", {}, el("i", { className: "stroke " + k }), el("span", {}, name, el("small", { textContent: text })), tick) };
 $("ways").append(...ROADS.map(row)); $("sky").append(row(SKY)); hooks.alerted = t => { $("sky").querySelector("small").textContent = t || SKY[2] }; $("over").append(...TILES_ON.map(([k, [name]]) => { const b = el("button", { type: "button", onclick: () => turn(k) }, el("img", { src: sign(k), alt: "" }), name); b.dataset.k = k; return b }));
 function said() {
   for (const t of $("layers").querySelectorAll("[data-k][type=checkbox]")) t.checked = !off.has(t.dataset.k); for (const b of $("over").children) b.setAttribute("aria-pressed", !off.has(b.dataset.k));

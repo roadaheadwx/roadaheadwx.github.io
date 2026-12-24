@@ -19,7 +19,7 @@ def look(name):
 def page(js, car=False):
     pid = shell(f"pidof {APP}").strip()
     adb("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
-    all = [t for t in json.load(urllib.request.urlopen("http://localhost:9333/json", timeout=20)) if t["type"] == "page"]
+    all = [t for t in json.load(urllib.request.urlopen("http://localhost:9333/json", timeout=20)) if t["type"] == "page" and "check.html" not in t["url"]]
     t = ([t for t in all if ("#car" in t["url"]) == car] or [None])[0]
     if not t: raise RuntimeError(f"no such page among {[(t['url'], t.get('description')) for t in all]}")
     ws = websocket.create_connection(t["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
@@ -63,7 +63,23 @@ def drive():
     for lon, lat in way: at(lon, lat); time.sleep(1.2)
     return way
 
+def commute():   # a commute through a storm, looked at in the background with the app closed
+    page("""(async()=>{const H=36e5,t0=Math.floor(Date.now()/H)*H-6*H,hours=Array.from({length:120},(_,i)=>({t:t0+i*H,end:t0+i*H+H,temp:27,wind:10,gust:20,water:2.5,rain:0,snow:2.5,code:75,storm:0,sky:90,vis:700,kind:2,from:0}));
+      const r={shape:[],cum:[],sec:[],turns:[],ends:[60000],length:60000,time:3600,title:'ID 55'};for(let i=0;i<=60;i++){r.shape.push([-116.2+i*.012,43.6]);r.cum.push(i*1000);r.sec.push(i*60)}const w={...r,places:[0,30000,60000].map(d=>({d,lat:43.6,lon:-116.2,h:900}))};w.all=w.places.map(p=>({...p,hours}));
+      const p=n=>new Date(Date.now()+n*H).toTimeString().slice(0,5);await keeping.put({id:'trytry',name:'Boise to work',places:[{name:'Boise',lat:43.6,lon:-116.2},{name:'Work',lat:43.6,lon:-115.5}],stays:[],start:Date.now(),now:true,pick:0,avoid:[],routes:[r],at:Date.now(),commute:{days:[0,1,2,3,4,5,6],out:p(1),back:p(2),ahead:2,span:2,at:Date.now(),notify:true,there:w,home:w}});RoadAheadApp.commutes(true);return true})()"""); time.sleep(2)
+    check("the look in the background is planned", f"{APP}/.Commutes" in shell("dumpsys jobscheduler"))
+    page("commutes.open('trytry')"); check("the page of the commute is there", until("document.querySelectorAll('#commute .ways button').length>2", 15), str(page("document.querySelector('#commute').innerText"))[:300]); time.sleep(1); look("commute")
+    shell("input keyevent HOME"); time.sleep(3); shell(f"am kill {APP}"); time.sleep(2); print("closed:", not shell(f"pidof {APP}").strip()); adb("logcat", "-c")
+    print(shell(f"cmd jobscheduler run -f {APP} 31")); end = time.time() + 90
+    while time.time() < end and "checked" not in log("RoadAheadCommute"): time.sleep(2)
+    print(log("RoadAheadCommute")[-900:]); notes = shell("dumpsys notification --noredact"); check("the notification came with the app closed", "Boise to work" in notes and "commute" in notes)
+    shell("cmd statusbar expand-notifications"); time.sleep(3); look("commute-note"); shell("cmd statusbar collapse"); time.sleep(1)
+    shell(f"am start -W -n {APP}/.Main --es commute trytry"); check("it opens the commute", until("commutes.shown==='trytry'&&!document.querySelector('#commute').hidden", 40), front()); look("commute-opened")
+    page("(commutes.stop(),keeping.drop('trytry').then(()=>RoadAheadApp.commutes(false)))"); time.sleep(1); check("without a commute there is no look", f"{APP}/.Commutes" not in shell("dumpsys jobscheduler").split("Pending queue")[0].split("Registered")[-1])
+    page("planner.show(),1")
+
 if sys.argv[3] == "offline":
+    commute()
     # Idaho is downloaded, then the connection goes
     page("RoadAheadApp.cellAreas(true);regions.open()"); check("the list of regions is there", until("document.querySelectorAll('#areas li').length>3", 40), str(page("document.querySelectorAll('#areas li').length"))); look("regions")
     page("[...document.querySelectorAll('#areas li')].find(l=>/Idaho/.test(l.textContent)).querySelector('button').click()"); time.sleep(3); look("loading")

@@ -69,6 +69,8 @@ abstract class Page {
     void notes() { }
     void step(String what) { }
     void told(String what, String json) { }
+    /** The look at the commutes is over */
+    void checked() { }
 
     void run(String script) { later(() -> web.evaluateJavascript(script, null)); }
 
@@ -93,7 +95,7 @@ abstract class Page {
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) { return answer(app, request); }
         });
-        web.loadUrl(HOME + "index.html" + at);
+        web.loadUrl(HOME + (at.endsWith(".html") ? at : "index.html" + at));
         return web;
     }
 
@@ -159,7 +161,8 @@ abstract class Page {
     /** What the page can ask of the app */
     private class Bridge {
         private final Areas areas;
-        Bridge(Context app) { areas = Areas.of(app); }
+        private final Context app;
+        Bridge(Context app) { this.app = app; areas = Areas.of(app); }
         @JavascriptInterface public boolean get() { return true; }   // it can ask the sources of road reports by way of the app
         @JavascriptInterface public boolean car() { return Page.this.car(); }
         @JavascriptInterface public void start() { later(Page.this::drive); }
@@ -170,6 +173,9 @@ abstract class Page {
         @JavascriptInterface public void note(String far, String text) { Drive.note(far, text); }
         @JavascriptInterface public void step(String json) { later(() -> Page.this.step(json)); }
         @JavascriptInterface public void told(String what, String json) { later(() -> Page.this.told(what, json)); }
+        @JavascriptInterface public void commutes(boolean on) { Commutes.plan(app, on); }
+        @JavascriptInterface public void commute(String id, String title, String text) { Commutes.tell(app, id, title, text); }
+        @JavascriptInterface public void checked() { later(Page.this::checked); }
         @JavascriptInterface public String areas() { return areas.state(); }
         @JavascriptInterface public void takeArea(String id, String what) { areas.take(id, what); }
         @JavascriptInterface public void dropArea(String id) { areas.drop(id); }

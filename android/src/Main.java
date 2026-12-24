@@ -26,7 +26,7 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         phone = page = new Phone();
-        WebView web = page.open(this, "");
+        WebView web = page.open(this, commute(getIntent()));
         FrameLayout frame = new FrameLayout(this);
         frame.addView(web);
         frame.setOnApplyWindowInsetsListener((v, in) -> {
@@ -40,6 +40,13 @@ public class Main extends Activity {
         });
         setContentView(frame);
     }
+
+    /** From a notification about a commute: the address of its page */
+    private static String commute(Intent from) {
+        String id = from == null ? null : from.getStringExtra("commute");
+        return id != null && id.matches("[\\w-]{1,64}") ? "#commute=" + id : "";
+    }
+    @Override protected void onNewIntent(Intent from) { super.onNewIntent(from); String at = commute(from); if (!at.isEmpty() && !driving) page.run("location.hash='" + at + "'"); }
 
     boolean allowed() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 

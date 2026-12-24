@@ -18,7 +18,21 @@ function along(list, spots) { const by = new Map(); for (const w of list) { cons
 const LEVELS = { Extreme: 3, Severe: 3, Moderate: 2, Minor: 1 }, told = p => ({ text: [p.description, p.instruction].filter(Boolean).join("\n\n"), by: p.senderName ?? "National Weather Service", level: LEVELS[p.severity] ?? 1 });
 const canada = (lon, lat) => CANADA + new URLSearchParams({ f: "json", lang: "en", limit: 50, bbox: [lon - 5e-4, lat - 5e-4, lon + 5e-4, lat + 5e-4].map(v => v.toFixed(4)) });
 const readCanada = (answer, now) => (answer.features ?? []).map(f => f.properties).filter(p => p.alert_name_en && !/ended|cancel/i.test(p.status_en ?? "") && !(when(p.expiration_datetime) < now)).map(p => ({ title: high(p.alert_name_en), sort: p.alert_type === "warning" ? "warning" : p.alert_type === "watch" ? "watch" : "other", level: p.alert_type === "warning" ? 3 : p.alert_type === "watch" ? 2 : 1, from: when(p.validity_datetime), until: when(p.event_end_datetime) ?? when(p.expiration_datetime), text: p.alert_text_en ?? "", by: "Environment Canada" }));
-root.alerts = { areas, read, holds, along, told, canada, readCanada };
+/** The official weather warnings on the way. In the US by their areas, or at some places if those cannot be had; in Canada at some places. Each apart, so that a failure is said */
+async function onWay(r, ask) {
+  const n = Math.round(r.length / root.drive.gapOf(r)), coarse = Array.from({ length: n + 1 }, (_, i) => root.drive.spot(r, r.length * i / n)).map((s, i) => ({ d: r.length * i / n, lon: s.lon, lat: s.lat })), many = Math.min(900, Math.max(20, Math.ceil(r.length / 1500))), fine = Array.from({ length: many + 1 }, (_, i) => { const d = r.length * i / many, s = root.drive.spot(r, d); return { d, lon: s.lon, lat: s.lat } });
+  const north = s => s.lat > 49.002 || s.lat > 48.3 && s.lon < -123.3 && s.lat > 48.45, found = new Map(); let failed = false; const put = (k, w, d) => found.has(k) ? found.get(k).at.push(d) : found.set(k, { ...w, at: [d] });
+  const south = fine.filter(s => !north(s)); let left = coarse.filter(north), exact = [];
+  if (south.length) try {
+    const xs = south.map(s => s.lon), ys = south.map(s => s.lat), got = along(read(await ask(areas([Math.min(...xs) - .01, Math.min(...ys) - .01, Math.max(...xs) + .01, Math.max(...ys) + .01], .003), 25000)), south);
+    exact = await Promise.all(got.map(async w => { let more = { text: "", by: "National Weather Service", level: w.sort === "warning" ? 3 : w.sort === "watch" ? 2 : 1 }; if (w.url) try { more = told((await ask(w.url, 15000)).properties) } catch {} return { title: w.title, sort: w.sort, from: w.from, until: w.until, at: w.at, gap: 2 * r.length / many, ...more } }));
+  } catch { left = coarse }
+  const work = async () => { while (left.length) { const s = left.shift(); try {
+    if (north(s)) for (const w of readCanada(await ask(canada(s.lon, s.lat), 15000), Date.now())) put(w.title, w, s.d);
+    else { const a = await ask(`https://api.weather.gov/alerts/active?point=${s.lat.toFixed(4)},${s.lon.toFixed(4)}`, 15000); for (const { properties: p } of a.features ?? []) put(p.event + p.onset + p.ends, { title: p.event, sort: / warning$/i.test(p.event) ? "warning" : / watch$/i.test(p.event) ? "watch" : "other", from: Date.parse(p.onset ?? p.effective) || null, until: Date.parse(p.ends ?? p.expires) || null, ...told(p) }, s.d) }
+  } catch { failed = true } } }; await Promise.all([work(), work(), work()]); r.warned = [...exact, ...found.values()]; r.warnFailed = failed;
+}
+root.alerts = { areas, read, holds, along, told, canada, readCanada, onWay };
 if (!root.ahead) return;
 
 const { map, hooks, dressed, el, bubble, date, clock } = ahead, NONE = { type: "FeatureCollection", features: [] }, ask = async (url, ms = 20000) => { const r = await fetch(url, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw Error(r.status); return r.json() };
