@@ -167,7 +167,13 @@ const HELD = {}; for (const id of ["MT", "AK"]) { HELD[id] = SOURCES[id]; delete
 SOURCES.ND.site = true; const FILE = "https://roadaheadwx.github.io/roads.json", direct = id => !SOURCES[id].site && !SOURCES[id].open;
 const HOSTS = [...new Set([FILE, ...Object.keys(SOURCES).filter(direct).flatMap(id => SOURCES[id].parts().map(p => p[1]))].map(u => new URL(u).host))];
 const OLD = 14 * 864e5, yearly = r => r.kind === "closed" && (/winter clos|for the season|seasonal/i.test(r.title + " " + r.text) || !!r.at && Date.now() - r.at > OLD);   // closed every winter or for weeks: no news, so after chains and incidents
+/** What lies on the road by the words of a report: { on, part: only in places, base: what is between, null when not said } */
+function ground(r) {
+  const s = `${r.title}`.toLowerCase().replace(/(limited )?visibility with snow|\bsnowing\b|blowing snow|snow plows?/g, " "), ice = /\b(ice|icy|frost)/.test(s), snow = /snow|drift/.test(s), base = /\bwet\b/.test(s) ? "Wet" : /\b(dry|bare)\b/.test(s) ? "Bare or dry" : null;
+  const on = ice && snow ? "Snow and ice" : ice ? "Ice" : snow ? "Snow" : /slush/.test(s) ? "Slush" : r.level >= 2 ? "Slippery" : /\bwet\b|rain|water/.test(s) ? "Wet" : base ?? (r.level === 0 ? "Bare or dry" : null); if (!on) return null;
+  return { on, part: r.level === 2 && !["Wet", "Bare or dry"].includes(on), base };
+}
 const rank = r => KINDS.indexOf(r.kind) * 10 - r.level + (yearly(r) ? 25 : 0) + (r.kind === "surface" && r.level < 2 ? 40 : 0) + (r.kind === "work" && r.level < 2 ? 5 : 0);   // the worst first
 const middle = r => { if (r.p) return r.p; const l = r.l.reduce((a, b) => b.length > a.length ? b : a), long = l.map((q, i) => i ? Math.hypot((q[0] - l[i - 1][0]) * .7, q[1] - l[i - 1][1]) : 0); let left = long.reduce((a, b) => a + b, 0) / 2; for (let i = 1; i < l.length; i++) { if (left <= long[i]) { const f = long[i] ? left / long[i] : 0; return [l[i - 1][0] + f * (l[i][0] - l[i - 1][0]), l[i - 1][1] + f * (l[i][1] - l[i - 1][1])] } left -= long[i] } return l[0] };
-root.roads = { NUMBERED, waPasses, waAlerts, iaWinter, chpLog, highways, footing, HOSTS, FILE, direct, KINDS, SOURCES, HELD, caChains, caLanes, bcEvents, workZones, mtEvents, mtSurface, mtPlace, waRoad, merged, thin, shape, local, plain, rank, yearly, middle };
+root.roads = { NUMBERED, waPasses, waAlerts, iaWinter, chpLog, highways, footing, HOSTS, FILE, direct, ground, KINDS, SOURCES, HELD, caChains, caLanes, bcEvents, workZones, mtEvents, mtSurface, mtPlace, waRoad, merged, thin, shape, local, plain, rank, yearly, middle };
 })(globalThis);

@@ -7,8 +7,8 @@ function decode(s) { const out = []; let i = 0, y = 0, x = 0; const one = () => 
 function encode(line) { let s = "", y = 0, x = 0; const put = d => { d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | d & 31) + 63); d >>= 5 } s += String.fromCharCode(d + 63) }; for (const p of line) { const b = Math.round(p[1] * 1e6), a = Math.round(p[0] * 1e6); put(b - y); put(a - x); y = b; x = a } return s }
 
 // ---- The route
-/** The question for the route server. places: [{ lon, lat }, …]; avoid: places [lon, lat] on roads that must not be used */
-const question = (places, { avoid = [], others = 2, heading = null } = {}) => ({ locations: places.map((p, i) => ({ lat: p.lat, lon: p.lon, type: "break", ...(i === 0 && heading !== null ? { heading: Math.round(heading), heading_tolerance: 60 } : {}) })), costing: "auto", units: "miles", language: "en-US", ...(others && places.length === 2 ? { alternates: others } : {}), ...(avoid.length ? { exclude_polygons: avoid.slice(0, 24).map(([x, y]) => { const h = 50 / 111200, w = h / Math.cos(y * RAD); return [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h], [x - w, y - h]] }) } : {}) });
+/** The question for the route server. places: [{ lon, lat, via: only to pass, road: its class or better, reach: meters }, …]; avoid: places [lon, lat] on roads that must not be used */
+const question = (places, { avoid = [], others = 2, heading = null } = {}) => ({ locations: places.map((p, i) => ({ lat: p.lat, lon: p.lon, ...(p.via ? { type: "via", radius: p.reach ?? 30, ...(p.road ? { search_filter: { min_road_class: p.road } } : {}) } : { type: "break" }), ...(i === 0 && heading !== null ? { heading: Math.round(heading), heading_tolerance: 60 } : {}) })), costing: "auto", units: "miles", language: "en-US", ...(others && places.length === 2 ? { alternates: others } : {}), ...(avoid.length ? { exclude_polygons: avoid.slice(0, 24).map(([x, y]) => { const h = 50 / 111200, w = h / Math.cos(y * RAD); return [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h], [x - w, y - h]] }) } : {}) });
 const roadName = s => String(s).replace(/^(I|US|SR|CA|WA|ID|MT|OR|NV|UT|BC) (?=\d)/, "$1-");
 function read(trip) {   // one answer of the server
   const shape = [], cum = [], sec = [], turns = [], ends = [];
@@ -23,7 +23,15 @@ function read(trip) {   // one answer of the server
   const by = new Map(); turns.forEach((t, k) => { const n = t.streets[0]?.replace(/ (North|South|East|West)$/, ""), l = (turns[k + 1]?.d ?? cum.at(-1)) - t.d; if (n) by.set(n, (by.get(n) ?? 0) + l) }); const main = [...by].sort((a, b) => b[1] - a[1]).filter(([, l], i) => i === 0 || l > cum.at(-1) * .08).slice(0, 3), order = turns.map(t => t.streets[0]?.replace(/ (North|South|East|West)$/, ""));
   return { shape, cum, sec, turns, ends, length: cum.at(-1), time: sec.at(-1), title: main.map(m => m[0]).sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(", ") || "Local roads" };
 }
-const readAll = a => [a.trip, ...(a.alternates ?? []).map(b => b.trip)].map(read);
+/** Where a route comes closest to a place, between two distances along it */
+function closest(r, lon, lat, a = 0, b = r.length) {
+  const kx = Math.cos(lat * RAD) * 111320, ky = 111200; let best = { d: a, m: Infinity };
+  for (let i = 0; i < r.shape.length - 1; i++) { if (r.cum[i + 1] < a || r.cum[i] > b) continue; const [x0, y0] = r.shape[i], [x1, y1] = r.shape[i + 1], ax = (x0 - lon) * kx, ay = (y0 - lat) * ky, dx = (x1 - x0) * kx, dy = (y1 - y0) * ky, n = dx * dx + dy * dy, f = n ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / n)) : 0, m = Math.hypot(ax + f * dx, ay + f * dy); if (m < best.m - .01) best = { d: Math.max(a, Math.min(b, r.cum[i] + f * (r.cum[i + 1] - r.cum[i]))), m } }
+  return best;
+}
+/** The server gives no leg for a place that is only passed: its spot on the route goes into ends, so that ends always goes with places.slice(1) */
+function passing(r, places = []) { if (!places.some(p => p.via)) return r; const ends = [...r.ends], all = []; let at = 0; for (const p of places.slice(1)) { if (!p.via) at = ends.shift() ?? r.length; else at = closest(r, p.lon, p.lat, at, ends[0] ?? r.length).d; all.push(at) } r.ends = all; return r }
+const readAll = (a, places) => [a.trip, ...(a.alternates ?? []).map(b => b.trip)].map(t => passing(read(t), places));
 const seek = (list, v) => { let a = 0, b = list.length - 1; while (b - a > 1) { const m = a + b >> 1; list[m] <= v ? a = m : b = m } return a };
 function spot(r, d) { const i = seek(r.cum, d), n = r.cum[i + 1] - r.cum[i], f = n ? Math.min(1, Math.max(0, (d - r.cum[i]) / n)) : 0, a = r.shape[i], b = r.shape[i + 1]; return { i, lon: a[0] + f * (b[0] - a[0]), lat: a[1] + f * (b[1] - a[1]), sec: r.sec[i] + f * (r.sec[i + 1] - r.sec[i]), way: bearing(a, b) } }
 const part = (r, a, b) => { const s = spot(r, a), e = spot(r, b); return [[s.lon, s.lat], ...r.shape.slice(s.i + 1, e.i + 1), [e.lon, e.lat]] };
@@ -89,5 +97,5 @@ function warningsOn(list, r, p) { return list.flatMap(w => { const on = w.at.fil
 /** How hard the weather makes a start at each time: { start, end, level: the worst, minutes: in level 2 or worse, score }. null: the forecast ends before the arrival */
 function starts(r, stays, all, times) { return times.map(t => { const p = plan(r, t, stays), s = steps(r, p, all); if (!s.at(-1).w || !s[0].w) return null; const each = (p.end - p.start) / (s.length - 1) / 6e4; let score = 0, level = 0, minutes = 0, words = ""; for (const q of s) { const top = q.bad.reduce((m, b) => b[1] > m[1] ? b : m, ["", 0, ""]); if (top[1] > level) { level = top[1]; words = top[2] } score += [0, 1, 5, 20][top[1]] * each; if (top[1] >= 2) minutes += each } return { start: t, end: p.end, level, minutes: Math.round(minutes), score, words } }) }
 
-root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, weather, dangers, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, starts, number, roadName, seek };
+root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, weather, dangers, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, starts, number, roadName, seek };
 })(globalThis);

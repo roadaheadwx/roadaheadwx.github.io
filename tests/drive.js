@@ -35,3 +35,10 @@ let n = back.rejoin(net, flat, 0, pl(1500, 1800), 0); assert(n); assert(Math.abs
 assert.equal(back.rejoin(back.net([{ x: 2620, y: 5700, roads: roadsList.map(o => o === roadsList[3] ? { ...o, oneway: -1 } : o) }]), flat, 0, pl(1500, 1800), 0), null, "not against a one-way road"); assert.equal(back.rejoin(net, flat, 0, pl(1500, -9e4), 0), null);
 const tile = back.roadsIn(new Uint8Array(fs.readFileSync(__dirname + "/tile.pbf"))); assert(tile.length > 50 && tile.every(t => t.line.length > 1 && t.line.every(p => p.every(v => v > -600 && v < 4700))));
 console.log("ok");
+
+{ // places that are only passed: no leg of the server, but a spot in ends
+  const D = globalThis.drive, a = require("assert"), line = [[-120, 47], [-120, 47.1], [-120, 47.2], [-120, 47.3]], trip = l => ({ legs: l.map(shape => ({ shape: D.encode(shape), maneuvers: [{ type: 1, instruction: "Go.", time: 600, begin_shape_index: 0, end_shape_index: shape.length - 1 }] })) }), at = (lat, via) => ({ lon: -120, lat, ...(via ? { via: true, road: "primary", reach: 90 } : {}) });
+  const p = [at(47), at(47.05, 1), at(47.2), at(47.25, 1), at(47.3)], r = D.readAll({ trip: trip([line.slice(0, 3), line.slice(2)]) }, p)[0]; a.equal(r.ends.length, 4); [.05, .2, .25, .3].forEach((v, i) => a(Math.abs(r.ends[i] / r.length - v / .3) < .01, "end " + i)); a.equal(D.readAll({ trip: trip([line]) })[0].ends.length, 1);
+  a.equal(D.plan(r, 0, [0, 30, 0]).end, r.time * 1000 + 30 * 6e4); const q = D.question(p); a.deepEqual(q.locations.map(l => l.type), ["break", "via", "break", "via", "break"]); a.deepEqual(q.locations[1].search_filter, { min_road_class: "primary" }); a.equal(q.locations[1].radius, 90); a(!q.alternates);
+  a(Math.abs(D.closest(r, -119.99, 47.1).m - 758) < 8); console.log("ok, places that are only passed");
+}
