@@ -10,6 +10,7 @@ jobs:
   try:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy: {fail-fast: false, matrix: {part: [offline, car]}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with: {persist-credentials: false}
@@ -35,11 +36,11 @@ jobs:
           emulator -list-avds; sleep 5; cat emulator.log
           timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
           sleep 15
-          python3 android/try.py debug.apk pictures
+          python3 android/try.py debug.apk pictures ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
-        with: {name: pictures, path: pictures}
-      - if: github.ref == 'refs/heads/main'
+        with: {name: "pictures-${{ matrix.part }}", path: pictures}
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'car'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with: {name: trial, path: plain.apk}
   publish:   # https://github.com/roadaheadwx/roadaheadwx.github.io/releases/latest/download/RoadAhead.apk

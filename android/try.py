@@ -1,4 +1,4 @@
-"""Tries the app on a running emulator: try.py <debug.apk> <picture folder>. Downloads Idaho, plans and drives without a connection, then plays the car (trial/CarTrial.java)"""
+"""Tries the app on a running emulator: try.py <debug.apk> <picture folder> offline|car. offline: downloads Idaho, plans and drives without a connection. car: plays the car (trial/CarTrial.java)"""
 import json, pathlib, re, subprocess, sys, time, urllib.request
 import websocket
 
@@ -53,42 +53,48 @@ check("the page is open", until("!!window.planner&&!!window.regions&&!!window.ah
 check("it is the app's page", page("regions.can") is True)
 check("the car's part keeps out of the phone", page("!window.car&&!document.body.classList.contains('car')") is True)
 
-# Idaho is downloaded, then the connection goes
-page("RoadAheadApp.cellAreas(true);regions.open()"); check("the list of regions is there", until("document.querySelectorAll('#areas li').length>3", 40), str(page("document.querySelectorAll('#areas li').length"))); look("regions")
-page("[...document.querySelectorAll('#areas li')].find(l=>/Idaho/.test(l.textContent)).querySelector('button').click()"); time.sleep(3); look("loading")
-got = until("!!JSON.parse(RoadAheadApp.areas()).have.ID", 420, 5); check("Idaho is downloaded and checked", got, str(page("RoadAheadApp.areas()"))); time.sleep(3); look("downloaded")
-time.sleep(15); page("document.getElementById('areas').close()")
-shell("cmd connectivity airplane-mode enable"); time.sleep(6); check("there is no connection", page("fetch('https://www.example.com/',{mode:'no-cors'}).then(()=>false,()=>true)") is True)
-page("ahead.map.jumpTo({center:[-111.785,43.826],zoom:13}),1"); time.sleep(8); look("map-offline")   # a place that was never looked at
-check("the map is drawn from the download", until("ahead.map.queryRenderedFeatures().length>20", 30), str(page("ahead.map.queryRenderedFeatures().length")))
-began = time.time(); page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)")
-check("a route is found without a connection", until("!!planner.drive.routes[0]?.local", 90, 1), f"{time.time() - began:.0f} s " + str(page("JSON.stringify([planner.problem,planner.drive.routes.map(r=>[r.title,Math.round(r.length/1609),Math.round(r.time/60)])])"))); time.sleep(6); look("route-offline")
-WAYS = "ahead.map.queryRenderedFeatures({layers:['ways']}).length>0"
-check("the route is on the map", until(WAYS, 20), str(page("JSON.stringify((m=>{const s=m.getSource('ways');return {src:!!s,layer:!!m.getLayer('ways'),loaded:s&&m.isSourceLoaded('ways'),n:s?._data?.geojson?.features?.length,busy:s?._isUpdatingWorker,wait:!!s?._pendingWorkerUpdate?.data,keys:s&&Object.keys(s).filter(k=>/pend|updat|abort/i.test(k)),styled:m.isStyleLoaded(),z:m.getZoom(),tiles:m.areTilesLoaded()}})(ahead.map))")) + adb("logcat", "-d", "-s", "chromium:*")[-1500:])
-print("memory:", re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {APP}")))
+def drive():
+    page("ahead.kept.agreed=true;guide.start(planner.drive,false)"); time.sleep(4)
+    way = json.loads(page("JSON.stringify([...Array(12)].map((_,i)=>{const s=drive.spot(planner.drive.routes[0],60+i*120);return [s.lon,s.lat]}))"))
+    for lon, lat in way: at(lon, lat); time.sleep(1.2)
+    return way
 
-# The drive, still without a connection
-page("ahead.kept.agreed=true;guide.start(planner.drive,false)"); time.sleep(4)
-way = json.loads(page("JSON.stringify([...Array(12)].map((_,i)=>{const s=drive.spot(planner.drive.routes[0],60+i*120);return [s.lon,s.lat]}))"))
-for lon, lat in way: at(lon, lat); time.sleep(1.2)
-look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
-shell("cmd connectivity airplane-mode disable"); time.sleep(15)
+if sys.argv[3] == "offline":
+    # Idaho is downloaded, then the connection goes
+    page("RoadAheadApp.cellAreas(true);regions.open()"); check("the list of regions is there", until("document.querySelectorAll('#areas li').length>3", 40), str(page("document.querySelectorAll('#areas li').length"))); look("regions")
+    page("[...document.querySelectorAll('#areas li')].find(l=>/Idaho/.test(l.textContent)).querySelector('button').click()"); time.sleep(3); look("loading")
+    got = until("!!JSON.parse(RoadAheadApp.areas()).have.ID", 420, 5); check("Idaho is downloaded and checked", got, str(page("RoadAheadApp.areas()"))); time.sleep(3); look("downloaded")
+    time.sleep(15); page("document.getElementById('areas').close()")
+    shell("cmd connectivity airplane-mode enable"); time.sleep(6); check("there is no connection", page("fetch('https://www.example.com/',{mode:'no-cors'}).then(()=>false,()=>true)") is True)
+    page("ahead.map.jumpTo({center:[-111.785,43.826],zoom:13}),1"); time.sleep(8); look("map-offline")   # a place that was never looked at
+    check("the map is drawn from the download", until("ahead.map.queryRenderedFeatures().length>20", 30), str(page("ahead.map.queryRenderedFeatures().length")))
+    began = time.time(); page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)")
+    check("a route is found without a connection", until("!!planner.drive.routes[0]?.local", 90, 1), f"{time.time() - began:.0f} s " + str(page("JSON.stringify([planner.problem,planner.drive.routes.map(r=>[r.title,Math.round(r.length/1609),Math.round(r.time/60)])])"))); time.sleep(6); look("route-offline")
+    WAYS = "ahead.map.queryRenderedFeatures({layers:['ways']}).length>0"
+    check("the route is on the map", until(WAYS, 20), str(page("JSON.stringify((m=>{const s=m.getSource('ways');return {src:!!s,layer:!!m.getLayer('ways'),loaded:s&&m.isSourceLoaded('ways'),n:s?._data?.geojson?.features?.length,busy:s?._isUpdatingWorker,wait:!!s?._pendingWorkerUpdate?.data,keys:s&&Object.keys(s).filter(k=>/pend|updat|abort/i.test(k)),styled:m.isStyleLoaded(),z:m.getZoom(),tiles:m.areTilesLoaded()}})(ahead.map))")) + adb("logcat", "-d", "-s", "chromium:*")[-1500:])
+    print("memory:", re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {APP}")))
 
-# The car takes the drive over
-adb("logcat", "-c"); shell(f"am start -W -n {APP}/.CarTrial"); time.sleep(12); look("car-handed")
-check("the drive goes on in the car", until("guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
-for lon, lat in way[-4:]: at(lon, lat); time.sleep(1.5)
-time.sleep(3); look("car-driving"); check("the car shows the directions", said(r"Going: .+ in .+rest \d+ s", 20), log("CarTrial")[-400:])
-shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("guide.on", True) is True)
-page("car.end()", True); time.sleep(3); check("End goes back to the list", said(r"Home: ", 10))
+    # The drive, still without a connection
+    drive(); look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
+    page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
+    page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
+else:
+    # A drive on the phone, then the car takes it over
+    page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)"); check("a route is found", until("!!planner.drive.routes[0]", 60))
+    way = drive()
+    adb("logcat", "-c"); shell(f"am start -W -n {APP}/.CarTrial"); time.sleep(12); look("car-handed")
+    check("the drive goes on in the car", until("guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
+    for lon, lat in way[-4:]: at(lon, lat); time.sleep(1.5)
+    time.sleep(3); look("car-driving"); check("the car shows the directions", said(r"Going: .+ in .+rest \d+ s", 20), log("CarTrial")[-400:])
+    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("guide.on", True) is True)
+    page("car.end()", True); time.sleep(3); check("End goes back to the list", said(r"Home: ", 10))
 
-# A new drive from the car
-adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); time.sleep(8)
-shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); check("the car lists the routes", said(r"Routes: .* \| .*mi", 45), log("CarTrial")[-500:])
-shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); time.sleep(4); at(-116.2024, 43.6151); check("a drive starts in the car", until("guide.on", 20, car=True)); look("car-new")
-shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); time.sleep(8); look("back-on-phone")
-check("leaving the car gives the drive back to the phone", until("guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
-page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
-page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
+    # A new drive from the car
+    adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); time.sleep(8)
+    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); check("the car lists the routes", said(r"Routes: .* \| .*mi", 45), log("CarTrial")[-500:])
+    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); time.sleep(4); at(-116.2024, 43.6151); check("a drive starts in the car", until("guide.on", 20, car=True)); look("car-new")
+    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); time.sleep(8); look("back-on-phone")
+    check("leaving the car gives the drive back to the phone", until("guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
+    page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
 crash = adb("logcat", "-d", "-b", "crash"); check("nothing crashed", APP not in crash and "BROKEN" not in log("CarTrial"), crash[:2500] + "\n".join(l for l in log("CarTrial").splitlines() if "BROKEN" in l)[:800])
 if bad: sys.exit("Bad: " + ", ".join(bad))
