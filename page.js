@@ -50,11 +50,19 @@ for (const k in units.set) units.set[k] = !!kept[k];
 const menu = open => { $("layers").hidden = !open; if (!open && $("tip")) $("tip").hidden = true; photo.setAttribute("aria-expanded", open) }, photo = el("button", { type: "button", title: "Map layers and units", ariaLabel: "Map layers and units", ariaExpanded: "false", onclick: () => menu($("layers").hidden) }); photo.setAttribute("aria-controls", "layers");
 /** A row of buttons of which one is chosen, as in the other apps */
 function choice(id, options, key, then) { const paint = () => [...$(id).children].forEach((b, i) => b.setAttribute("aria-pressed", options[i][0] === !!kept[key])); $(id).replaceChildren(...options.map(([value, textContent]) => el("button", { type: "button", textContent, onclick() { if (!!kept[key] === value) return; kept[key] = value; keep(); paint(); then() } }))); paint() }
-choice("base", [[false, "Map"], [true, "Satellite"]], "photo", () => start()); const newUnits = () => { for (const k in units.set) units.set[k] = !!kept[k]; document.dispatchEvent(new Event("units")) };
+choice("base", [[false, "Map"], [true, "Satellite"]], "photo", () => { tint(); start() }); const newUnits = () => { for (const k in units.set) units.set[k] = !!kept[k]; document.dispatchEvent(new Event("units")) };
 choice("dists", [[false, "Miles, mph"], [true, "km, km/h"]], "km", newUnits); choice("unit", [[false, "°F, mph"], [true, "°C, km/h"]], "metric", newUnits); choice("highs", [[false, "Feet"], [true, "Meters"]], "meters", newUnits); choice("falls", [[false, "Inches"], [true, "cm, mm"]], "cm", newUnits);
 map.on("mousedown", () => menu(false)); map.on("touchstart", () => menu(false)); document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false) }); photo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 4 9 5-9 5-9-5zM4 14l8 4.500 8-4.500"/></svg>'.replaceAll("4.500", "4.5");
 map.addControl({ onAdd: () => { const d = el("div", { className: "maplibregl-ctrl maplibregl-ctrl-group", id: "photo" }); d.append(photo); return d }, onRemove() {} }, "top-right");
-const pad = () => map.setPadding(phone.matches ? { left: 0, bottom: $("panel").offsetHeight } : { left: 384, bottom: 0 });
+// The Android app: the map lies under the status bar, and buttons and windows keep clear of it and of the camera. Full screen: only the map; the app hides the phone's bars too, browsers do where they can
+const APP = window.RoadAheadApp, edges = () => { if (!APP?.room) return; ["up", "lt", "rt"].forEach((k, i) => document.documentElement.style.setProperty("--" + k, APP.room().split(",")[i] + "px")); document.body.classList.toggle("under", !APP.car()) }, tint = () => APP?.light?.(!dark.matches && !kept.photo); window.edges = edges; edges(); tint(); dark.addEventListener("change", tint);
+const grow = el("button", { type: "button", onclick: () => bare(!document.body.classList.contains("bare")) }), bare = on => {
+  const was = document.body.classList.contains("bare"); document.body.classList.toggle("bare", on); grow.title = grow.ariaLabel = on ? "Leave full screen" : "Full screen"; grow.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${on ? "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" : "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"}"/></svg>`; if (on === was) return;
+  menu(false); pad(); if (APP?.full) APP.full(on); else if (on) document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}; bare(false); document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) bare(false) });
+map.addControl({ onAdd: () => { const d = el("div", { className: "maplibregl-ctrl maplibregl-ctrl-group", id: "grow" }); d.append(grow); return d }, onRemove() {} }, "top-right");
+const pad = () => map.setPadding(document.body.classList.contains("bare") ? { left: 0, bottom: 0 } : phone.matches ? { left: 0, bottom: $("panel").offsetHeight } : { left: 384, bottom: 0 });
+new ResizeObserver(() => document.documentElement.style.setProperty("--ph", $("panel").offsetHeight + "px")).observe($("panel"));
 const none = { type: "FeatureCollection", features: [] }, LEVEL = ["get", "level"], WIDE = (a, b) => ["interpolate", ["linear"], ["zoom"], 5, a, 12, b];
 const line = k => ({ type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: k.l } });
 function features() {
@@ -111,7 +119,7 @@ let timer; const later = () => { clearTimeout(timer); timer = setTimeout(list, 1
 
 // ---- One report
 const short = () => $("panel").classList.toggle("short", !kept.list && !$("all").hidden);   // no list: the panel is only as high as what is in it
-function show(which) { for (const id of ["all", "one", "about", "trip", "commute"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip" || which === "commute"); short(); $("scroll").scrollTop = 0 }
+function show(which) { if (which !== "all" && !document.body.classList.contains("guiding")) bare(false); for (const id of ["all", "one", "about", "trip", "commute"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip" || which === "commute"); short(); $("scroll").scrollTop = 0 }
 const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => { chosen = null; paint(); if (hooks.back?.()) return; choose(null) } });
 let pop = null; const unpop = () => { const p = pop; pop = null; p?.remove() };   // the details over the map, while the list is off
 /** Moves the map until the whole popup can be seen beside the panel and the buttons */
@@ -188,9 +196,9 @@ function use() {
 setInterval(() => { if (!document.hidden) load() }, 5 * 6e4); setInterval(age, 3e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (data?.made ?? 0) > 5 * 6e4) load() });
 map.on("moveend", () => { kept.view = [map.getCenter().toArray().map(v => +v.toFixed(4)), +map.getZoom().toFixed(2)]; keep(); later(); if (GET) { clearTimeout(load.t); load.t = setTimeout(load, 1500) } });
 map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ["worst", "points", "lines"] }).sort((a, b) => (a.layer.id === "lines") - (b.layer.id === "lines") || a.properties.sort - b.properties.sort)[0]; if (hooks.click?.(e)) { if (!hit) pop?.remove(); return } if (hit) choose(hit.properties.id, false, e.lngLat); else if (hooks.guess?.(e)) { if (chosen) { chosen = null; paint() } } else if (!pop && hooks.alert?.(e)) ; else if (pop) pop.remove(); else if (chosen) choose(null) });
-map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines", "guess"].filter(l => map.getLayer(l)) }).length ? "pointer" : "" });
+map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines", "guess", "shops"].filter(l => map.getLayer(l)) }).length ? "pointer" : "" });
 const start = () => dress().catch(() => { $("age").textContent = "The map could not be loaded"; setTimeout(start, 15000) }); start(); dark.addEventListener("change", start);
 fetch("areas.json").then(r => r.json()).then(a => { areas = a; paint(); list() }).catch(() => {}).finally(() => known()); pad(); if (!kept.view) map.fitBounds([[-125, 34], [-106, 52]], { animate: false, padding: 10 }); age(); load();
 hooks.guessing = () => !off.has("guess"); hooks.alerting = () => !off.has("alerts");
-window.ahead = { map, choose, bubble, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, stateAt, get states() { return areas?.names ?? {} }, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
+window.ahead = { bare, map, choose, bubble, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, stateAt, get states() { return areas?.names ?? {} }, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
 })();

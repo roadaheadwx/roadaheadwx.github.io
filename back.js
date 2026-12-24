@@ -47,5 +47,5 @@ function rejoin(g, route, d, place, way) {
   for (const q of route.turns) if (q.d > end.d + 10) turns.push({ ...q, i: q.i - old.i + base, d: q.d - end.d + cut });
   return { shape, cum, sec, turns, ends: route.ends.filter(e => e > end.d + 10).map(e => e - end.d + cut), length: cum.at(-1), time: sec.at(-1), title: route.title, offline: true, joins: cut };
 }
-root.back = { roadsIn, tilesAround, net, rejoin, toWorld, toPlace, Z };
+root.back = { reader, roadsIn, tilesAround, net, rejoin, toWorld, toPlace, Z };
 })(globalThis);

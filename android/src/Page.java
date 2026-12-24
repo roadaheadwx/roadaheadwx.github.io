@@ -69,6 +69,12 @@ abstract class Page {
     void notes() { }
     void step(String what) { }
     void told(String what, String json) { }
+    /** The map fills the whole screen, without the phone's bars */
+    void full(boolean on) { }
+    /** Dark symbols in the status bar, for a light map under them */
+    void light(boolean on) { }
+    /** How far the page's buttons have to stay from the edges: above, left, right */
+    volatile int[] room = {0, 0, 0};
     /** The look at the commutes is over */
     void checked() { }
 
@@ -176,6 +182,9 @@ abstract class Page {
         @JavascriptInterface public void commutes(boolean on) { Commutes.plan(app, on); }
         @JavascriptInterface public void commute(String id, String title, String text) { Commutes.tell(app, id, title, text); }
         @JavascriptInterface public void checked() { later(Page.this::checked); }
+        @JavascriptInterface public void full(boolean on) { later(() -> Page.this.full(on)); }
+        @JavascriptInterface public void light(boolean on) { later(() -> Page.this.light(on)); }
+        @JavascriptInterface public String room() { return room[0] + "," + room[1] + "," + room[2]; }
         @JavascriptInterface public String areas() { return areas.state(); }
         @JavascriptInterface public void takeArea(String id, String what) { areas.take(id, what); }
         @JavascriptInterface public void dropArea(String id) { areas.drop(id); }
