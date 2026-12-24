@@ -53,8 +53,8 @@ const pastAsk = places => "https://api.open-meteo.com/v1/forecast?" + new URLSea
 const readPast = (answer, places) => { const list = Array.isArray(answer) ? answer : [answer]; return places.map((p, i) => { const h = list[i].hourly; return { d: p.d, t: h.time[0] * 1000, temp: h.temperature_2m, water: h.precipitation, snow: h.snowfall, deep: h.snow_depth, sun: h.shortwave_radiation } }) };
 /** "Snow or ice", "Wet", "" for neither, or null where the weather is not known */
 function estimate(past, d, t) {
-  if (!past?.length) return null; const p = nearest(past, d), n = Math.round((t - p.t) / HOUR); if (n < 24 || !Number.isFinite(p.temp[n])) return null; const s = root.melt.start(), wet = l => (l[n] ?? 0) + (l[n - 1] ?? 0) + (l[n - 2] ?? 0);
-  for (let i = Math.max(0, n - root.melt.DAYS * 24 + 1); i <= n; i++) if (Number.isFinite(p.temp[i])) root.melt.after(s, { hours: 1, temp: p.temp[i], sun: p.sun?.[i] ?? 0, snow: (p.snow[i] ?? 0) / 2.54, rain: (p.water[i] ?? 0) / 25.4 }); return ["", "Wet", "Snow or ice"][root.melt.lies(s, p.temp[n], wet(p.water) / 25.4)[0]];
+  if (!past?.length) return null; const p = nearest(past, d), n = Math.round((t - p.t) / HOUR); if (n < 24 || !Number.isFinite(p.temp[n])) return null; const from = Math.max(0, n - root.melt.DAYS * 24 + 1), s = root.melt.start((p.deep[from] ?? 0) * 39.4), wet = l => (l[n] ?? 0) + (l[n - 1] ?? 0) + (l[n - 2] ?? 0);
+  for (let i = from; i <= n; i++) if (Number.isFinite(p.temp[i])) root.melt.after(s, { hours: 1, temp: p.temp[i], sun: p.sun?.[i] ?? 0, snow: (p.snow[i] ?? 0) / 2.54, rain: (p.water[i] ?? 0) / 25.4 }); return ["", "Wet", "Snow or ice"][root.melt.lies(s, p.temp[n], wet(p.water) / 25.4)[0]];
 }
 
 // ---- Blowing snow, a danger of its own that also comes with a clear sky. Where the National Weather Service forecasts, its word; elsewhere an estimate, which knows neither shelter nor open country
