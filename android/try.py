@@ -20,7 +20,7 @@ def page(js, car=False):
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": js, "awaitPromise": True, "returnByValue": True, "userGesture": True}}))
     while True:
         m = json.loads(ws.recv())
-        if m.get("id") == 1: ws.close(); return m["result"]["result"].get("value", m["result"].get("exceptionDetails"))
+        if m.get("id") == 1: ws.close(); return m.get("error") if "result" not in m else m["result"]["result"].get("value", m["result"].get("exceptionDetails"))
 bad = []
 def check(what, ok, more=""):
     print("ok  " if ok else "BAD ", what, more, flush=True)
@@ -55,7 +55,7 @@ page("[...document.querySelectorAll('#areas li')].find(l=>/Idaho/.test(l.textCon
 got = until("!!JSON.parse(RoadAheadApp.areas()).have.ID", 420, 5); check("Idaho is downloaded and checked", got, str(page("RoadAheadApp.areas()"))); time.sleep(3); look("downloaded")
 time.sleep(15); page("document.getElementById('areas').close()")
 shell("cmd connectivity airplane-mode enable"); time.sleep(6); check("there is no connection", page("fetch('https://www.example.com/',{mode:'no-cors'}).then(()=>false,()=>true)") is True)
-page("ahead.map.jumpTo({center:[-114.0,44.17],zoom:12})"); time.sleep(8); look("map-offline")   # a place that was never looked at
+page("ahead.map.jumpTo({center:[-114.0,44.17],zoom:12}),1"); time.sleep(8); look("map-offline")   # a place that was never looked at
 check("the map is drawn from the download", until("ahead.map.queryRenderedFeatures().length>20", 30), str(page("ahead.map.queryRenderedFeatures().length")))
 began = time.time(); page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)")
 check("a route is found without a connection", until("!!planner.drive.routes[0]?.local", 90, 1), f"{time.time() - began:.0f} s " + str(page("JSON.stringify([planner.problem,planner.drive.routes.map(r=>[r.title,Math.round(r.length/1609),Math.round(r.time/60)])])"))); time.sleep(6); look("route-offline")
