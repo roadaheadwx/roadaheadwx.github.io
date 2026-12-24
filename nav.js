@@ -2,9 +2,10 @@
 "use strict";
 (root => {
 const D = () => root.drive, MILE = 1609.344;
-const round = m => { const feet = m * 3.28084; if (feet < 950) return [Math.max(50, Math.round(feet / (feet < 300 ? 50 : 100)) * (feet < 300 ? 50 : 100)), "feet"]; const mi = m / MILE; return [mi < .375 ? "a quarter" : mi < .875 ? mi < .625 ? "half a" : "three quarters of a" : mi < 9.5 ? Math.round(mi * 2) / 2 : Math.round(mi), "mile"] };
-const spoken = m => { const [v, u] = round(m); return u === "feet" ? `${v} feet` : v === "a quarter" ? "a quarter mile" : v === "half a" ? "half a mile" : typeof v === "string" ? `${v} mile` : `${v} ${v === 1 ? "mile" : "miles"}` };
-const shown = m => { const feet = m * 3.28084; return feet < 950 ? `${Math.max(0, Math.round(feet / 50) * 50)} ft` : m / MILE < 9.95 ? `${(m / MILE).toFixed(1)} mi` : `${Math.round(m / MILE)} mi` };
+const U = () => root.units.set.km;
+const round = m => { if (U()) return m < 950 ? [Math.max(50, Math.round(m / (m < 300 ? 50 : 100)) * (m < 300 ? 50 : 100)), "meters"] : [m < 9500 ? Math.round(m / 500) / 2 : Math.round(m / 1000), "km"]; const feet = m * 3.28084; if (feet < 950) return [Math.max(50, Math.round(feet / (feet < 300 ? 50 : 100)) * (feet < 300 ? 50 : 100)), "feet"]; const mi = m / MILE; return [mi < .375 ? "a quarter" : mi < .875 ? mi < .625 ? "half a" : "three quarters of a" : mi < 9.5 ? Math.round(mi * 2) / 2 : Math.round(mi), "mile"] };
+const spoken = m => { const [v, u] = round(m); return u === "meters" ? `${v} meters` : u === "km" ? `${v} ${v === 1 ? "kilometer" : "kilometers"}` : u === "feet" ? `${v} feet` : v === "a quarter" ? "a quarter mile" : v === "half a" ? "half a mile" : typeof v === "string" ? `${v} mile` : `${v} ${v === 1 ? "mile" : "miles"}` };
+const shown = m => { if (U()) return m < 950 ? `${Math.max(0, Math.round(m / 10) * 10)} m` : `${m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`; const feet = m * 3.28084; return feet < 950 ? `${Math.max(0, Math.round(feet / 50) * 50)} ft` : m / MILE < 9.95 ? `${(m / MILE).toFixed(1)} mi` : `${Math.round(m / MILE)} mi` };
 const END = new Set([4, 5, 6]);
 /** route: drive.read. state: { d, off, lost: no location for a while, turn: the next one, left: meters to it, speed (m/s), way, done } */
 function follow(route, from = 0) {

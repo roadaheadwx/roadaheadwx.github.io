@@ -46,7 +46,13 @@ async function style() {
 }
 const BOX = [[-139, 32.3], [-104, 60.2]], map = new maplibregl.Map({ container: "map", style: { version: 8, sources: {}, layers: [] }, ...(kept.view ? { center: kept.view[0], zoom: kept.view[1] } : { bounds: [[-125, 34], [-106, 52]] }), attributionControl: false, maxBounds: [[-175, 10], [-45, 75]], dragRotate: false, pitchWithRotate: false, touchPitch: false });
 map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: true })); map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "top-right");
-const photo = el("button", { type: "button", title: "Satellite", ariaLabel: "Satellite", ariaPressed: String(!!kept.photo), onclick() { kept.photo = !kept.photo; keep(); photo.setAttribute("aria-pressed", kept.photo); start() } }); photo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 4 9 5-9 5-9-5zM4 14l8 4.500 8-4.500"/></svg>'.replaceAll("4.500", "4.5");
+for (const k in units.set) units.set[k] = !!kept[k];
+const menu = open => { $("layers").hidden = !open; photo.setAttribute("aria-expanded", open) }, photo = el("button", { type: "button", title: "Base map and units", ariaLabel: "Base map and units", ariaExpanded: "false", onclick: () => menu($("layers").hidden) }); photo.setAttribute("aria-controls", "layers");
+/** A row of buttons of which one is chosen, as in the other apps */
+function choice(id, options, key, then) { const paint = () => [...$(id).children].forEach((b, i) => b.setAttribute("aria-pressed", options[i][0] === !!kept[key])); $(id).replaceChildren(...options.map(([value, textContent]) => el("button", { type: "button", textContent, onclick() { if (!!kept[key] === value) return; kept[key] = value; keep(); paint(); then() } }))); paint() }
+choice("base", [[false, "Map"], [true, "Satellite"]], "photo", () => start()); const newUnits = () => { for (const k in units.set) units.set[k] = !!kept[k]; document.dispatchEvent(new Event("units")) };
+choice("dists", [[false, "Miles, mph"], [true, "km, km/h"]], "km", newUnits); choice("unit", [[false, "°F, mph"], [true, "°C, km/h"]], "metric", newUnits); choice("highs", [[false, "Feet"], [true, "Meters"]], "meters", newUnits); choice("falls", [[false, "Inches"], [true, "cm, mm"]], "cm", newUnits);
+map.on("mousedown", () => menu(false)); map.on("touchstart", () => menu(false)); document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false) }); photo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 4 9 5-9 5-9-5zM4 14l8 4.500 8-4.500"/></svg>'.replaceAll("4.500", "4.5");
 map.addControl({ onAdd: () => { const d = el("div", { className: "maplibregl-ctrl maplibregl-ctrl-group", id: "photo" }); d.append(photo); return d }, onRemove() {} }, "top-right");
 const pad = () => map.setPadding(phone.matches ? { left: 0, bottom: $("panel").offsetHeight } : { left: 384, bottom: 0 });
 const none = { type: "FeatureCollection", features: [] }, LEVEL = ["get", "level"], WIDE = (a, b) => ["interpolate", ["linear"], ["zoom"], 5, a, 12, b];
@@ -123,7 +129,10 @@ function about() {
 // ---- The panel
 const low = v => { $("panel").classList.toggle("low", v && phone.matches); $("toggle").setAttribute("aria-expanded", !v) };
 $("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad(); later() }; $("info").onclick = about;
-$("kinds").append(...Object.entries(KIND).map(([k, [name]]) => { const b = el("button", { onclick() { off.has(k) ? off.delete(k) : off.add(k); b.setAttribute("aria-pressed", !off.has(k)); kept.off = [...off]; keep(); paint(); list() } }, el("img", { src: sign(k), alt: "" }), name); b.setAttribute("aria-pressed", !off.has(k)); return b }));
+for (const [k, [name]] of Object.entries(KIND)) {   // the kinds of report: above the list, and with the layers
+  const img = () => el("img", { src: sign(k), alt: "" }), tick = el("input", { type: "checkbox" }), b = el("button", {}, img(), name), say = () => { b.setAttribute("aria-pressed", !off.has(k)); tick.checked = !off.has(k) };
+  b.onclick = tick.onchange = () => { off.has(k) ? off.delete(k) : off.add(k); say(); kept.off = [...off]; keep(); paint(); list() }; say(); $("kinds").append(b); $("over").append(el("label", {}, tick, img(), name));
+}
 low(true); phone.addEventListener("change", () => { low(phone.matches); pad(); later() });
 
 // ---- The reports, asked for again every 5 minutes while the page is seen

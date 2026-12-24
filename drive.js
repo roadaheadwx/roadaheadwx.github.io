@@ -66,7 +66,7 @@ function weather(all, d, t) {
 function dangers(w) {
   const out = [], inch = w.snow / 2.54; if (w.kind === 3 && w.water >= .05) out.push(["ice", 3, "Freezing rain"]); else if (w.temp !== null && w.temp <= 34 && w.wet >= .3 && !(w.kind === 2 && inch >= .02)) out.push(["ice", w.temp <= 31 ? 2 : 1, "Ice possible"]);
   if (w.kind !== 3 && inch >= .02) out.push(["snow", inch >= .75 ? 3 : inch >= .2 ? 2 : 1, w.kind === 1 ? "Rain and snow" : inch >= .75 ? "Heavy snow" : inch >= .2 ? "Snow" : "Light snow"]); else if (w.kind === 0 && w.water >= 4) out.push(["rain", w.water >= 8 ? 2 : 1, w.water >= 8 ? "Very heavy rain" : "Heavy rain"]);
-  if (w.gust !== null && w.gust >= 40) out.push(["wind", w.gust >= 70 ? 3 : w.gust >= 55 ? 2 : 1, `Gusts to ${Math.round(w.gust / 5) * 5} mph`]); if (w.vis !== null && w.vis < 1200 && !out.some(o => o[0] === "snow")) out.push(["fog", w.vis < 300 ? 2 : 1, w.vis < 300 ? "Dense fog" : "Fog"]);
+  if (w.gust !== null && w.gust >= 40) out.push(["wind", w.gust >= 70 ? 3 : w.gust >= 55 ? 2 : 1, `Gusts to ${Math.round(root.units.wind(w.gust) / 5) * 5} ${root.units.blow}`]); if (w.vis !== null && w.vis < 1200 && !out.some(o => o[0] === "snow")) out.push(["fog", w.vis < 300 ? 2 : 1, w.vis < 300 ? "Dense fog" : "Fog"]);
   if (w.code >= 95 || w.storm >= 40) out.push(["storm", w.storm >= 60 || w.code >= 96 ? 2 : 1, "Thunderstorms"]); return out;
 }
 /** Every few minutes of the drive: { t, d, w, bad }; w is null where the forecast ends */
