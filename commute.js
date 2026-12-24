@@ -34,7 +34,7 @@ function news(name, list, told = {}, now = Date.now(), say = t => new Date(t).to
 }
 
 // ---- Asking: the way back, the forecast, the warnings and the reports, for both ways. Few places, as the weather comes from a free service with a daily limit
-const ask = async (url, wait = 30000, more = {}) => { const r = await fetch(url, { ...more, signal: AbortSignal.timeout(wait) }); if (!r.ok) throw Error(r.status); return r.json() }, server = async (path, body) => { const a = await ask(D.SERVER + path, 30000, { method: "POST", body: JSON.stringify(body) }); await pause(1100); return a };
+const ask = (url, wait = 30000, more = {}) => backup.wanted(url) && navigator.onLine !== false ? backup.through(url, () => asked(url, wait, more), asked) : asked(url, wait, more), asked = async (url, wait = 30000, more = {}) => { const r = await fetch(url, { ...more, signal: AbortSignal.timeout(wait) }); if (!r.ok) throw Error(r.status); return r.json() }, server = async (path, body) => { const a = await ask(D.SERVER + path, 30000, { method: "POST", body: JSON.stringify(body) }); await pause(1100); return a };
 const lean = r => ({ shape: r.shape, cum: r.cum, sec: r.sec, turns: r.turns, ends: r.ends, length: r.length, time: r.time, title: r.title, ...(r.names && { names: r.names }) }), most = r => Math.min(10, 3 + Math.round(r.length / 15e3));
 async function forecast(r, c, now) {
   if (!r.places) { let list = D.heightList(r); try { list = D.heights(list, await (c.server ?? server)("height", D.heightAsk(list))) } catch {} r.places = root.trip.places(list, most(r)) }

@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with: {persist-credentials: false}
-      - run: node tests/test.js && node tests/drive.js && node tests/layers.js && node tests/commute.js && node tests/roadnet.js
+      - run: node tests/test.js && node tests/drive.js && node tests/layers.js && node tests/commute.js && node tests/backup.js && node tests/roadnet.js
       - env:   # each a secret of this repository; without one, that state is left out
           KEY_OREGON: ${{ secrets.KEY_OREGON }}
           KEY_UTAH: ${{ secrets.KEY_UTAH }}
