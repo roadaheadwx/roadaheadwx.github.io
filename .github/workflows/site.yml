@@ -1,0 +1,37 @@
+name: Collect the road reports and publish the site
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**"]
+  schedule:
+    - cron: "4,24,44 * * * *"   # GitHub skips many of these
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: site
+jobs:
+  build:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with: {persist-credentials: false}
+      - run: node tests/test.js
+      - run: |
+          mkdir site
+          node collect.js site/roads.json "https://${GITHUB_REPOSITORY#*/}/roads.json"
+          cp index.html page.js roads.js areas.json icon.svg site/
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with: {path: site}
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment: github-pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

@@ -1,6 +1,6 @@
 # Road Ahead: plan
 
-Draft of December 23, 2026. Nothing is built yet. "Road Ahead" is a working name.
+Draft of December 23, 2026. Stage 1 is built and not published. "Road Ahead" is a working name.
 
 ## Decisions by the user
 
@@ -96,6 +96,23 @@ Each is usable on its own.
 4. **More states with keys**, best time to leave, warnings ahead by voice, offline drives.
 
 Stage 3 is the largest by far, and the only one where a mistake reaches a person who is driving. Its turn logic is first tested on recorded and simulated drives (missed turns, tunnels, parallel roads, poor location), then on real ones.
+
+## Stage 1 as built
+
+- `roads.js` reads each source into one form; `collect.js` asks all of them (about 3 seconds) and writes `roads.json`; `index.html` and `page.js` show it. To try it: `node collect.js roads.json`, then serve the folder.
+- `.github/workflows/site.yml` collects and publishes, asked for every 20 minutes. Not run yet.
+- A source that fails keeps its last reports for a day and is then named as missing. A Montana conditions file without any road counts as failed.
+- Map: MapLibre with OpenFreeMap, light and dark. Gray: areas without reports.
+
+Found in the data:
+- DriveBC's start and end times are UTC without saying so.
+- DriveBC marks roads as closed that are closed only at set hours: these are "Closed at times".
+- Caltrans lists planned closures too. Only those begun and not ended are used, without ramps, rest areas and side streets.
+- Washington's file was 9 hours old by its own time while it says it is renewed every hour. The hour may be Pacific time marked as UTC; shown as given.
+- The Montana conditions file has no time for each road, only its own.
+- Caltrans has no working chain control files for districts 4, 5 and 12.
+
+Terms: Caltrans says public domain in general; DriveBC the Open Government Licence of British Columbia (named in the page); Washington's file CC0; Montana allows copying for personal or informational use, to be clarified before publishing; Idaho's terms not found yet.
 
 ## Open
 

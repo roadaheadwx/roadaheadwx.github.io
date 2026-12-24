@@ -1,0 +1,119 @@
+// The map of road reports, its list and the notes on what is not covered
+"use strict";
+(() => {
+const $ = id => document.getElementById(id), el = (tag, set = {}, ...kids) => { const e = Object.assign(document.createElement(tag), set); e.append(...kids.filter(k => k !== null && k !== undefined && k !== "")); return e }, HOUR = 36e5, MANY = 80, SOON = 24 * HOUR;
+const kept = (() => { try { return JSON.parse(localStorage.getItem("roadahead")) ?? {} } catch { return {} } })(), keep = () => { try { localStorage.setItem("roadahead", JSON.stringify(kept)) } catch {} };
+// name, color, and the sign in a 24 by 24 box
+const KIND = {
+  closed: ["Closed", "#c62828", '<path stroke="#fff" stroke-width="3.4" stroke-linecap="round" d="M7 12h10"/>'],
+  chains: ["Chains", "#6a35b5", '<g fill="none" stroke="#fff" stroke-width="2"><rect x="5" y="9" width="8" height="6" rx="3"/><rect x="11" y="9" width="8" height="6" rx="3"/></g>'],
+  incident: ["Incidents", "#c74a00", '<path stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M12 6.5v6.2M12 17v.1"/>'],
+  surface: ["Snow and ice", "#1565c0", '<path stroke="#fff" stroke-width="1.9" stroke-linecap="round" d="M12 6v12M6.8 9l10.4 6M17.2 9 6.8 15"/>'],
+  work: ["Roadwork", "#f2b705", '<path fill="#222" d="M10.6 6.5h2.8l3.4 10H7.2z"/><path stroke="#f2b705" stroke-width="1.6" d="M9 12.6h6"/>'],
+  limit: ["Vehicle limits", "#546571", '<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 8v8M18 8v8M8.5 12h7"/>'] };
+const sign = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${KIND[k][1]}" stroke="#fff" stroke-width="1.6"/>${KIND[k][2]}</svg>`)}`, off = new Set(kept.off ?? ["limit"]);
+const dark = matchMedia("(prefers-color-scheme:dark)"), phone = matchMedia("(max-width:760px)"), TILES = "https://tiles.openfreemap.org/styles/";
+
+let data = null, areas = null, reports = [], byId = new Map(), chosen = null, failed = false;
+const shown = r => !off.has(r.kind), listed = r => shown(r) && !(r.kind === "surface" && r.level < 2);
+
+// ---- Times
+const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 2 ? "just now" : m < 90 ? `${m} min ago` : m < 36 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago` };
+const date = t => new Date(t).toLocaleDateString([], { month: "short", day: "numeric", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }), clock = t => `${new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, ${date(t)}`;
+const when = t => Date.now() - t < 14 * 864e5 ? ago(t) : date(t);
+
+// ---- The map. A light and a dark style, by the setting of the device; the dark one has no road signs of its own and gets those of the light one
+const NIGHT = [[/^background|_casing$|pier/, "#1b2733"], [/^water/, "#0c141c"], [/residential/, "#212e3b"], [/ice|glacier/, "#26333f"], [/wood|park/, "#1b2c2e"], [/highway_motorway_(inner|subtle)/, "#7d90a2"], [/highway_major_(inner|subtle)/, "#566878"], [/highway_(minor|path)/, "#33424f"], [/^boundary/, "#6b7d8d"], [/highway_name/, "#b4c1cc"], [/^place/, "#c3ced8"]];   // the dark style is nearly black: roads could not be told from land
+async function style() {
+  const get = async n => { const r = await fetch(TILES + n); if (!r.ok) throw Error(r.status); return r.json() }; const signs = l => /shield/.test(l.id), early = s => { for (const l of s.layers) if (signs(l)) l.minzoom = 7; return s }; if (!dark.matches) return early(await get("positron"));
+  const [s, light] = await Promise.all([get("dark"), get("positron")]); s.layers.push(...light.layers.filter(signs));
+  for (const l of s.layers) { const c = NIGHT.find(([m]) => m.test(l.id)); if (!c || signs(l)) continue; const p = l.type === "symbol" ? "text-color" : l.type + "-color"; l.paint = { ...l.paint, [p]: c[1], ...(l.type === "symbol" ? { "text-halo-color": "#17212b" } : {}) } }
+  return early(s);
+}
+const BOX = [[-139, 32.3], [-104, 60.2]], map = new maplibregl.Map({ container: "map", style: { version: 8, sources: {}, layers: [] }, ...(kept.view ? { center: kept.view[0], zoom: kept.view[1] } : { bounds: [[-125, 34], [-106, 52]] }), attributionControl: false, maxBounds: [[-175, 10], [-45, 75]], dragRotate: false, pitchWithRotate: false, touchPitch: false });
+map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: true })); map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "top-right");
+const pad = () => map.setPadding(phone.matches ? { left: 0, bottom: $("panel").offsetHeight } : { left: 384, bottom: 0 });
+const none = { type: "FeatureCollection", features: [] }, LEVEL = ["get", "level"], WIDE = (a, b) => ["interpolate", ["linear"], ["zoom"], 5, a, 12, b];
+const line = k => ({ type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: k.l } });
+function features() {
+  const lines = [], points = [];
+  for (const r of reports) if (shown(r)) { const p = { id: r.id, kind: r.kind, level: r.level, sort: roads.rank(r) }; if (r.l) lines.push({ ...line(r), properties: p }); if (listed(r)) points.push({ type: "Feature", properties: p, geometry: { type: "Point", coordinates: roads.middle(r) } }) }
+  return [{ type: "FeatureCollection", features: lines }, { type: "FeatureCollection", features: points }];
+}
+map.on("styleimagemissing", e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }) });   // the dark style names a dot that it does not have
+let ready = false;
+async function dress() {   // the layers over a style, again after each change of style
+  ready = false; map.setStyle(await style(), { diff: false }); await new Promise(r => map.once("style.load", r));
+  await Promise.all(Object.keys(KIND).map(k => new Promise((ok, no) => { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage(k)) map.addImage(k, i, { pixelRatio: 2 }); ok() }; i.onerror = no; i.src = sign(k) })));
+  const under = map.getStyle().layers.find(l => l.type === "symbol")?.id, night = dark.matches;
+  map.addSource("none", { type: "geojson", data: none }); map.addSource("lines", { type: "geojson", data: none }); map.addSource("points", { type: "geojson", data: none }); map.addSource("chosen", { type: "geojson", data: none });
+  map.addLayer({ id: "none", type: "fill", source: "none", paint: { "fill-color": night ? "#04070a" : "#8b97a1", "fill-opacity": night ? .62 : .38 } }, under);
+  map.addLayer({ id: "chosen", type: "line", source: "chosen", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": night ? "#fff" : "#111", "line-width": WIDE(9, 16) } }, under);
+  map.addLayer({ id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["-", 0, ["get", "sort"]] }, paint: {
+    "line-color": ["match", ["get", "kind"], "surface", ["match", LEVEL, 0, night ? "#5d8a68" : "#7fa98a", 1, night ? "#6f8fa8" : "#7d9db6", 2, "#4aa3f0", "#1553b0"], ...Object.entries(KIND).filter(([k]) => k !== "surface").flatMap(([k, v]) => [k, v[1]]), "#888"],
+    "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 1.6, 3.4], 12, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 4, 8]] } }, under);
+  map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
+  map.addLayer({ id: "worst", type: "symbol", source: "points", filter: ["==", ["get", "kind"], "closed"], layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "icon-allow-overlap": true, "icon-ignore-placement": true } });
+  ready = true; paint();
+}
+function paint() {
+  if (!ready) return; const [l, p] = features(); map.getSource("lines").setData(l); map.getSource("points").setData(p); if (areas) map.getSource("none").setData(areas.none);
+  const r = byId.get(chosen); map.getSource("chosen").setData(!r ? none : r.l ? line(r) : { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [r.p, r.p] } });
+}
+
+// ---- The list: what is in the part of the map that can be seen, the worst first
+const touches = (r, b) => (r.l ? r.l.flat() : [r.p]).some(([x, y]) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]);
+function view() { const c = map.getContainer(), low = phone.matches, h = c.clientHeight - (low ? $("panel").offsetHeight : 0), a = map.unproject([low ? 0 : 384, Math.max(h, 60)]), b = map.unproject([c.clientWidth, 0]); return [a.lng, a.lat, b.lng, b.lat] }
+const inside = (ring, x, y) => { let q = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i][1] > y !== ring[j][1] > y && x < (ring[j][0] - ring[i][0]) * (y - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) q = !q; return q };
+function areasIn(b) { const on = new Set(); if (areas) for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { const x = b[0] + (b[2] - b[0]) * (i + .5) / 12, y = b[1] + (b[3] - b[1]) * (j + .5) / 12; for (const [id, rings] of Object.entries(areas.areas)) if (!on.has(id) && rings.some(r => inside(r, x, y))) on.add(id) } return [...on] }
+const NAMES = { closed: "closures", chains: "chain rules", incident: "incidents", surface: "snow and ice", work: "roadwork" }, words = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} or ${a.at(-1)}`;
+function gaps(ids) {   // what is not known about the part of the map in view
+  const many = ids.length > 2; return [...(many ? [["Not every kind of report is here yet."]] : []), ...ids.flatMap(id => { const s = roads.SOURCES[id], d = data?.sources[id], lacks = Object.keys(NAMES).filter(k => !s.has.includes(k)).map(k => NAMES[k]), out = []; if (d?.missing.length) out.push([Object.keys(d.parts).length ? `${s.name}: some reports could not be loaded.` : `${s.name}: reports could not be loaded.`, s.page]); if (lacks.length && !many) out.push([`${s.name}: no ${words(lacks)} here yet.`, s.page]); return out })];
+}
+const starts = r => r.from !== null && r.from > Date.now();
+function list() {
+  if (!data) return; const b = view(), here = reports.filter(r => listed(r) && touches(r, b)).sort((x, y) => roads.rank(x) - roads.rank(y) || (y.at ?? 0) - (x.at ?? 0)), on = areasIn(b);
+  $("list").replaceChildren(...here.slice(0, MANY).map(r => el("li", {}, el("button", { onclick: () => choose(r.id, true) }, el("img", { src: sign(r.kind), alt: KIND[r.kind][0] }), el("span", {}, el("b", { textContent: r.file ? r.title : [r.road, r.title].filter(Boolean).join(": ") }), starts(r) ? el("span", { textContent: `Starts ${clock(r.from)}` }) : "", el("span", { textContent: r.file ? r.road : r.text }))))));
+  $("gaps").replaceChildren(...gaps(on).map(([t, u]) => el("li", {}, t + " ", u ? el("a", { href: u, target: "_blank", rel: "noopener", textContent: "Official map" }) : el("button", { className: "link", textContent: "See what is missing", onclick: about }))));
+  $("more").hidden = here.length > 0 && here.length <= MANY; $("more").textContent = here.length ? `${here.length - MANY} more. Zoom in to see them.` : !on.length ? "No reports are collected for this part of the map." : "Nothing reported here.";
+}
+let timer; const later = () => { clearTimeout(timer); timer = setTimeout(list, 120) };
+
+// ---- One report
+function show(which) { for (const id of ["all", "one", "about"]) $(id).hidden = id !== which; $("scroll").scrollTop = 0 }
+const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => choose(null) });
+function choose(id, go) {
+  chosen = id; const r = byId.get(id); if (!r) { show("all"); list(); paint(); return }
+  const s = roads.SOURCES[r.src], part = Object.values(data.sources[r.src].parts).find(p => p.list.some(q => q.id === id)), facts = [starts(r) ? `Starts ${clock(r.from)}` : "", r.until ? `Until ${clock(r.until)}` : "", r.file ? `${s.by} list of ${ago(r.at)}` : r.at ? `Reported ${when(r.at)}, checked ${ago(part.made)}` : `Checked ${ago(part.made)}`].filter(Boolean);
+  $("one").replaceChildren(back(), el("header", {}, el("img", { src: sign(r.kind), alt: "" }), el("div", {}, el("h2", { textContent: r.title }), el("div", { textContent: r.road }))), r.text ? el("p", { textContent: r.text }) : "", ...facts.map(f => el("p", { className: "soft", textContent: f })), el("p", {}, el("a", { href: s.page, target: "_blank", rel: "noopener", textContent: `${s.by}: official map` })));
+  low(false); show("one"); pad(); paint();
+  if (go) { const all = r.l ? r.l.flat() : [r.p], xs = all.map(p => p[0]), ys = all.map(p => p[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 60, maxZoom: Math.max(11, map.getZoom()), duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 700 }) }
+}
+function about() {
+  chosen = null; paint(); $("about").replaceChildren(back(), el("h2", { textContent: "Where the reports come from" }), el("p", { textContent: "Check the official map before you go, and follow the signs on the road. Not every closure is reported, and reports can be late." }),
+    ...Object.entries(roads.SOURCES).flatMap(([id, s]) => { const d = data?.sources[id], made = d && Object.values(d.parts).map(p => p.made), lacks = Object.keys(NAMES).filter(k => !s.has.includes(k)).map(k => NAMES[k]); return [el("h3", { textContent: s.name }), el("p", { className: "soft" }, el("a", { href: s.page, target: "_blank", rel: "noopener", textContent: s.by }), made?.length ? `, ${ago(Math.min(...made))}. ` : ", not loaded. ", lacks.length ? `No ${words(lacks)} yet.` : "", id === "BC" ? " Contains information licensed under the Open Government Licence – British Columbia." : "")] }),
+    el("h3", { textContent: "On the map" }), el("p", { className: "soft", textContent: "Gray areas: no reports are collected. Thin green lines: reported dry. Thin gray-blue lines: reported wet." }));
+  low(false); show("about"); pad();
+}
+
+// ---- The panel
+const low = v => { $("panel").classList.toggle("low", v && phone.matches); $("toggle").setAttribute("aria-expanded", !v) };
+$("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad(); later() }; $("info").onclick = about;
+$("kinds").append(...Object.entries(KIND).map(([k, [name]]) => { const b = el("button", { onclick() { off.has(k) ? off.delete(k) : off.add(k); b.setAttribute("aria-pressed", !off.has(k)); kept.off = [...off]; keep(); paint(); list() } }, el("img", { src: sign(k), alt: "" }), name); b.setAttribute("aria-pressed", !off.has(k)); return b }));
+low(true); phone.addEventListener("change", () => { low(phone.matches); pad(); later() });
+
+// ---- The reports, asked for again every 5 minutes while the page is seen
+function age() { $("age").textContent = !data ? failed ? "Reports could not be loaded" : "Loading…" : failed || Date.now() - data.made > 2 * HOUR ? `Old reports: ${ago(data.made)}` : ago(data.made) }
+async function load() {
+  try { const r = await fetch("roads.json", { cache: "no-cache", signal: AbortSignal.timeout(30000) }); if (!r.ok) throw Error(r.status); const d = await r.json(); if (!d.sources) throw Error("form"); data = d; failed = false } catch { failed = true }
+  if (data) { const t = Date.now(); reports = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l) && (r.until === null || r.until > t) && (r.from === null || r.from < t + SOON)); byId = new Map(reports.map(r => [r.id, r])); paint(); if (chosen && !byId.has(chosen)) choose(null); else list() }
+  age();
+}
+setInterval(() => { if (!document.hidden) load() }, 5 * 6e4); setInterval(age, 3e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (data?.made ?? 0) > 5 * 6e4) load() });
+map.on("moveend", () => { kept.view = [map.getCenter().toArray().map(v => +v.toFixed(4)), +map.getZoom().toFixed(2)]; keep(); later() });
+map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ["worst", "points", "lines"] }).sort((a, b) => (a.layer.id === "lines") - (b.layer.id === "lines") || a.properties.sort - b.properties.sort)[0]; if (hit) choose(hit.properties.id); else if (chosen) choose(null) });
+map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines"] }).length ? "pointer" : "" });
+const start = () => dress().catch(() => { $("age").textContent = "The map could not be loaded"; setTimeout(start, 15000) }); start(); dark.addEventListener("change", start);
+fetch("areas.json").then(r => r.json()).then(a => { areas = a; paint(); list() }).catch(() => {}); pad(); if (!kept.view) map.fitBounds([[-125, 34], [-106, 52]], { animate: false, padding: 10 }); age(); load();
+window.ahead = { map, choose, get reports() { return reports } };
+})();

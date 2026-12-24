@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/; img-src 'self' https://tiles.openfreemap.org data: blob:; connect-src 'self' https://tiles.openfreemap.org; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Road Ahead: road conditions map</title>
+<meta name="description" content="Closed roads, chain controls, snow and ice, incidents and roadwork in California, British Columbia, Montana, Washington and Idaho on one map.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<style>
+:root{color-scheme:light dark;--card:light-dark(#fff,#17212b);--ink:light-dark(#14202b,#eef3f7);--ink2:light-dark(#54626f,#a3b1be);--line:light-dark(#d9e0e6,#2e3c49);--hover:light-dark(#eef3f7,#212e3a);--main:light-dark(#0b62b8,#6db5ff)}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;overflow:hidden;font:16px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--card)}
+#map{position:fixed!important;inset:0}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}:focus-visible{outline:2px solid var(--main);outline-offset:-2px}a{color:var(--main)}
+#panel{position:fixed;z-index:2;top:12px;left:12px;bottom:12px;width:372px;display:flex;flex-direction:column;background:var(--card);border-radius:14px;box-shadow:0 2px 14px #0004;overflow:hidden}
+#head{padding:14px 16px 10px;display:flex;align-items:center;gap:10px}h1{margin:0;font-size:1.2rem;line-height:1.2;flex:1;display:flex;align-items:center;gap:9px}h1 img{width:26px;height:26px}
+#age,.soft{color:var(--ink2);font-size:.85rem}#toggle{display:none}
+#kinds,#head,#foot{flex:none}#kinds{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 12px;border-bottom:1px solid var(--line)}#kinds button{display:flex;align-items:center;gap:6px;min-height:36px;padding:3px 11px 3px 6px;border:1px solid var(--line);border-radius:99px;font-size:.85rem}#kinds button[aria-pressed=false]{color:var(--ink2);text-decoration:line-through}#kinds button[aria-pressed=false] img{filter:grayscale(1);opacity:.5}#kinds img{width:22px;height:22px}#kinds button:hover,#list button:hover{background:var(--hover)}
+#scroll{flex:1;overflow:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom)}#gaps{margin:0;padding:10px 16px;list-style:none;font-size:.85rem;background:var(--hover);color:var(--ink)}#gaps:empty{display:none}#gaps li+li{margin-top:5px}.link{padding:0;color:var(--main);text-decoration:underline}
+#list{list-style:none;margin:0;padding:0}#list button{display:flex;gap:11px;width:100%;padding:10px 16px;border-bottom:1px solid var(--line)}#list img,#one img{width:28px;height:28px;flex:none;margin-top:2px}#list b,#list span{display:block}#list span span{color:var(--ink2);font-size:.85rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.note{padding:12px 16px;margin:0;color:var(--ink2);font-size:.9rem}#one,#about{padding:4px 16px 18px}#one h2,#about h2{margin:0;font-size:1.1rem;line-height:1.3}#one header{display:flex;gap:11px;margin:4px 0 10px}#one p,#about p{margin:0 0 10px;overflow-wrap:anywhere}
+.back{min-height:44px;padding:6px 0;color:var(--main);font-weight:600}#about h3{margin:14px 0 2px;font-size:.95rem}#foot{padding:4px 16px;border-top:1px solid var(--line)}#foot button{min-height:40px;color:var(--main);font-size:.9rem}
+.maplibregl-ctrl-group{background:var(--card)!important}@media (prefers-color-scheme:dark){.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}.maplibregl-ctrl.maplibregl-ctrl-attrib{background:#17212b!important;color:#c3ced8}.maplibregl-ctrl.maplibregl-ctrl-attrib a{color:inherit!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}}
+@media (max-width:760px){#panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:62dvh;border-radius:16px 16px 0 0}#toggle{display:grid;place-items:center;width:44px;height:44px;margin:-8px -10px -8px 0;border-radius:50%}#toggle svg{width:22px;height:22px;transition:transform .2s;transform:rotate(180deg)}#panel.low #toggle svg{transform:none}#panel.low #scroll,#panel.low #foot{display:none}#kinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#kinds button{white-space:nowrap;flex:none;min-height:40px}#panel.low #kinds{border:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:128px!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<body>
+<div id="map" role="region" aria-label="Map of road reports"></div>
+<main id="panel">
+  <div id="head"><h1><img src="icon.svg" alt=""> Road Ahead</h1><span id="age" role="status"></span><button id="toggle" aria-label="Show or hide the list" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button></div>
+  <div id="kinds" role="group" aria-label="What to show"></div>
+  <div id="scroll">
+    <section id="all"><ul id="gaps"></ul><ul id="list"></ul><p class="note" id="more" hidden></p></section>
+    <section id="one" hidden></section>
+    <section id="about" hidden></section>
+  </div>
+  <div id="foot"><button id="info">Where the reports come from</button></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script src="roads.js"></script>
+<script src="page.js"></script>
