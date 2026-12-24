@@ -29,6 +29,7 @@ async function find() {   // the routes, then the weather of the chosen one, the
     for (const p of t.places) if (p.me) Object.assign(p, await here()); if (mine !== token) return;
     const a = await server("route", D.question(t.places, { avoid: t.avoid })); if (mine !== token) return; t.routes = D.readAll(a); t.pick = 0; t.at = Date.now(); t.map = null; t.id = null; if (t.now) t.start = Date.now(); busy = "Loading the forecast…"; draw(); fit(); render();
     for (const r of t.routes) { await weather(r); if (mine !== token) return; busy = ""; render() }
+    for (const r of t.routes) { await limits(r).catch(() => {}); if (mine !== token) return; render() }
   } catch (e) { if (mine !== token) return; busy = ""; problem = e.name === "TimeoutError" || e instanceof TypeError ? "No connection to the route server. Saved drives still work." : e.code === 442 || e.code === 171 ? "No road route was found between these places." : e.code === 154 ? "That is too far for one drive." : e.status ? `The route server says: ${e.message}` : e.message; render() }
 }
 async function weather(r) {
@@ -42,7 +43,7 @@ async function warnings(r) {   // the official weather warnings at some places o
     else { const a = await ask(`https://api.weather.gov/alerts/active?point=${s.lat.toFixed(4)},${s.lon.toFixed(4)}`, 15000); for (const { properties: p } of a.features ?? []) put(p.event + p.onset + p.ends, { title: p.event, level: WORSE[p.severity] ?? 1, from: when(p.onset ?? p.effective), until: when(p.ends ?? p.expires), text: [p.description, p.instruction].filter(Boolean).join("\n\n"), by: p.senderName ?? "National Weather Service" }, d) }
   } catch { failed = true } } }; await Promise.all([work(), work(), work()]); r.warned = [...found.values()]; r.warnFailed = failed;
 }
-const matched = new WeakMap(); function reports(r) { const of = ahead.data?.made ?? r.reports?.made ?? 0, c = matched.get(r); if (c?.of === of) return c.list; const list = ahead.data ? D.onRoute(r, ahead.every) : r.reports?.list ?? []; matched.set(r, { of, list }); return list }
+const matched = new WeakMap(); function reports(r) { const of = ahead.data?.made ?? r.reports?.made ?? 0, c = matched.get(r); if (c?.of === of && c.names === r.names) return c.list; const list = ahead.data ? D.onRoute(r, ahead.every) : r.reports?.list ?? []; matched.set(r, { of, list, names: r.names }); return list }
 /** What there is on the way, in order of time: [{ kind, level, title, text, a, b, from, to, r: the report }] */
 function onWay(r, p = planOf(r)) {
   const out = []; if (r.all) out.push(...D.spells(D.steps(r, p, r.all), r).map(s => ({ ...s, title: s.words })));
@@ -53,7 +54,7 @@ function onWay(r, p = planOf(r)) {
 /** The same said of stretches that follow each other, or of both directions, is one */
 function joined(list) { const out = []; for (const q of list) { const same = q.r && out.findLast(o => o.r && o.kind === q.kind && o.title === q.title && o.text === q.text && q.a - o.b < 3000); if (same) { same.b = Math.max(same.b, q.b); same.to = Math.max(same.to, q.to); same.level = Math.max(same.level, q.level) } else out.push(q) } return out }
 /** Kinds of report that no source on this route gives */
-function unknown(r) { const on = new Set(), lack = []; for (let i = 0; i <= 24; i++) { const s = D.spot(r, r.length * i / 24); ahead.areasIn([s.lon - .001, s.lat - .001, s.lon + .001, s.lat + .001]).forEach(a => on.add(a)); if (!ahead.areasIn([s.lon - .001, s.lat - .001, s.lon + .001, s.lat + .001]).length) on.add("") } for (const id of on) if (id) { const s = roads.SOURCES[id], no = Object.keys(ahead.NAMES).filter(k => !s.has.includes(k)).map(k => ahead.NAMES[k]); if (no.length) lack.push(`${s.name}: no ${ahead.words(no)}`) } if (on.has("")) lack.push("Parts of the way: no road reports"); return lack }
+function unknown(r) { const on = new Set(), lack = []; for (let i = 0; i <= 24; i++) { const s = D.spot(r, r.length * i / 24); ahead.areasIn([s.lon - .001, s.lat - .001, s.lon + .001, s.lat + .001]).forEach(a => on.add(a)); if (!ahead.areasIn([s.lon - .001, s.lat - .001, s.lon + .001, s.lat + .001]).length) on.add("") } for (const id of on) if (id) { const s = roads.SOURCES[id], no = Object.keys(ahead.NAMES).filter(k => !ahead.has(id).includes(k)).map(k => ahead.NAMES[k]); if (no.length) lack.push(`${s.name}: no ${ahead.words(no)}`) } if (on.has("")) lack.push("Parts of the way: no road reports"); return lack }
 
 // ---- On the map
 const EMPTY = { type: "FeatureCollection", features: [] }, feature = (l, p = {}) => ({ type: "Feature", properties: p, geometry: { type: "LineString", coordinates: l } });
@@ -107,7 +108,8 @@ let keepingNow = null; async function save(whole) {
 }
 function toast(text) { const e = $("toast"); e.textContent = text; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 5000) }
 /** Speed limits: [[from, to in meters, mph], …]. The server takes 200 km at a time */
-async function limits(r) { const out = []; for (let a = 0; a < r.length - 50; a += 150e3) { const line = D.part(r, a, Math.min(r.length, a + 150e3)), cum = [a]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + D.meters(line[i - 1], line[i])); const q = await server("trace_attributes", { encoded_polyline: D.encode(line), costing: "auto", shape_match: "map_snap", units: "miles", filters: { attributes: ["edge.speed_limit", "matched.edge_index"], action: "include" } }); (q.matched_points ?? []).forEach((m, i) => { const v = q.edges?.[m.edge_index]?.speed_limit; if (!(v >= 10 && v <= 85)) return; const l = out.at(-1); if (l && l[2] === v && cum[i] - l[1] < 1500) l[1] = cum[i]; else out.push([cum[i], cum[i], v]) }) } return r.limits = out }
+async function limits(r) { const out = [], names = [];   // and the names of the roads all along the way
+  for (let a = 0; a < r.length - 50; a += 150e3) { const line = D.part(r, a, Math.min(r.length, a + 150e3)), cum = [a]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + D.meters(line[i - 1], line[i])); const q = await server("trace_attributes", { encoded_polyline: D.encode(line), costing: "auto", shape_match: "map_snap", units: "miles", filters: { attributes: ["edge.speed_limit", "edge.names", "matched.edge_index"], action: "include" } }); (q.matched_points ?? []).forEach((m, i) => { const e = q.edges?.[m.edge_index], v = e?.speed_limit, was = names.at(-1); if (e?.names?.length) { if (was && was[2].join() === e.names.join()) was[1] = cum[i]; else { if (was) was[1] = cum[i]; names.push([cum[i], cum[i], e.names]) } } if (!(v >= 10 && v <= 85)) return; const l = out.at(-1); if (l && l[2] === v && cum[i] - l[1] < 1500) l[1] = cum[i]; else out.push([cum[i], cum[i], v]) }) } r.names = names; return r.limits = out }
 
 const parts = {}; function results(sliding = false) {   // everything that changes with the start time
   const r = route(); if (!r) return; const p = planOf(r), way = onWay(r, p), closed = way.filter(q => q.kind === "closed" && !(q.r.until && q.to > q.r.until)), put = (k, list) => parts[k]?.replaceChildren(...list), beyond = r.all && p.end > end(r);

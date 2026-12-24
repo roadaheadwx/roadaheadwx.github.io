@@ -1,5 +1,7 @@
 # Keys to sign up for
 
+Working since December 23, 2026: Oregon, Utah, Idaho, Colorado, Alberta, Alaska. Still without a key: Arizona, Yukon, Wyoming (its site wants an organization).
+
 Free. For each: sign up, ask for the key, paste it into `keys.txt` in this folder (left out by git). In this order, by what it adds in the West.
 
 | | Sign up | Then | Adds |

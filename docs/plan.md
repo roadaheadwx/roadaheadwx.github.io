@@ -148,6 +148,15 @@ Limits known:
 - Not checked: terms of the Highway Patrol's log, Iowa's service, and the feeds without a license (Idaho, Iowa, Florida, New England).
 - Satellite: USGS photos, and close up the NAIP photos of the states on GeoPlatform (1 to 2 feet a pixel, 2021 to 2023, made by the USDA). Not kept offline. Its firewall refuses automated browsers, so it has been seen working only through the USGS copy, which is too slow to use. Canada: Sentinel, 30 feet a pixel.
 
+## States with a key, December 23, 2026
+
+- Read by the collector only (`keyed.js`): Oregon, Utah, Idaho, Colorado, Alberta, Alaska. The keys come from `keys.txt` here, or from the secrets KEY_OREGON and so on of the repository. The collector writes nothing if a key is in its answer.
+- In the app for Android these states are gray (Idaho: only roadwork) until the website is published and the app can read its file. That reading is not built yet.
+- Oregon and Colorado give only the two ends of a stretch. Oregon: the roads between are in `oregon.json`, made once with the route server for the 102 stretches of that day; a new stretch shows as a dot. Colorado: cut from the lines of its road conditions.
+- Left out: Idaho's comments (names and phone numbers of contractors), contacts in the notes, city streets, statewide notices without a place, Utah's mountain passes (the same roads are in its conditions).
+- Not checked: the terms of these feeds for publishing.
+- Fixed: reports were lost on long drives without a turn, as the route names a road only at a turn. A report along the route now counts by its place, and the names of the roads all along the way are asked for.
+
 ## Open
 
 - Name: Road Ahead (GitHub name `roadaheadwx` was free on December 23, 2026). Google Play and trademarks not checked.

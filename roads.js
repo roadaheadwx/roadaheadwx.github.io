@@ -96,9 +96,9 @@ function mtSurface(kml, made) {   // the file does not say when a stretch was re
 // ---- Services of ArcGIS: Washington's passes and alerts, Iowa's winter roads
 const arc = (url, more = "") => `${url}/query?where=1%3D1&outFields=*&outSR=4326&f=json${more}`, more = url => (body, n) => { if (body.error) throw Error(body.error.message); return body.exceededTransferLimit && n < 9 && arc(url, `&resultOffset=${n * (body.features.length || 1000)}`) };
 const esri = g => !g ? null : g.paths ? shape({ type: "MultiLineString", coordinates: g.paths }) : shape({ type: "Point", coordinates: [g.x, g.y] });
-const said = s => { s = plain(s).replace(/\.$/, ""); return /^none$/i.test(s) ? "" : s }, places = /in (some )?(places|spots|areas)|patches|scattered/i;
+const said = s => { s = plain(s).replace(/\.$/, ""); return /^none$/i.test(s) ? "" : s }, places = /in (some )?(places|spots|areas)|patch(es|y)|scattered|spots|sections|partly|partially/i;
 /** 0 dry, 1 wet, 2 slippery in places, 3 snow or ice */
-const footing = s => /\b(snow|ice|icy|slush|frost|slick|slippery)\b/i.test(s) ? places.test(s) || !/\b(snow|ice|icy)\b/i.test(s) ? 2 : 3 : /\bwet\b/i.test(s) ? 1 : /\bdry\b/i.test(s) ? 0 : 1;
+const footing = s => /\b(snow|ice|icy|slush|frost|frosted|slick|slippery)\b/i.test(s) ? places.test(s) || !/\b(snow|ice|icy)\b/i.test(s) ? 2 : 3 : /\bwet\b/i.test(s) ? 1 : /\bdry\b/i.test(s) ? 0 : 1;
 function waPasses(file) {
   if (!file.features) throw Error("no passes"); return file.features.flatMap(({ attributes: a, geometry }) => {
     const g = esri(geometry); if (!g) return []; const name = plain(a.PassName), n = /\b(I|US|SR)[ -]?(\d+)/.exec(name), road = n ? (n[1] === "I" ? "I-" : n[1] + " ") + n[2] : name, pass = name.replace(/\s*\b(I|US|SR)[ -]?\d+.*$/, ""), state = said(a.RoadCondition), sky = said(a.Weather), rules = [...new Set([said(a.PublicMessage1), said(a.PublicMessage2)])].filter(r => r && !/^no restrictions$/i.test(r)), one = { src: "WA", road, at: null, from: null, until: null, ...g }, out = [];
@@ -137,7 +137,13 @@ const SOURCES = {
   BC: { name: "British Columbia", by: "DriveBC", page: "https://www.drivebc.ca/", has: ["closed", "incident", "surface", "work"], parts: () => [["events", BC + 0, "json", bcEvents, (body, n) => body.events.length === 500 && BC + n * 500]] },
   MT: { name: "Montana", by: "Montana DOT", page: "https://www.511mt.net/", has: ["closed", "incident", "surface", "work", "limit"], parts: () => [["surface", MDT + "kml/mdt_conditions.kml", "text", mtSurface], ...[["events", "incident"], ["construction", "work"], ["restrictions", "limit"]].map(([n, k]) => [n, `${MDT}geojson/icons/metadata/icons.${n}.geojson`, "json", f => mtEvents(f, k)])] },
   WA: { name: "Washington", by: "WSDOT", page: "https://wsdot.com/travel/real-time/mountainpasses", has: ["closed", "chains", "incident", "surface", "work"], parts: () => [["passes", arc(WAT + "MtPassReports/FeatureServer/0"), "json", waPasses], ...[0, 1, 2].map(i => ["alerts " + i, arc(`${WAT}RoadAlerts/FeatureServer/${i}`), "json", waAlerts, more(`${WAT}RoadAlerts/FeatureServer/${i}`)]), ["work", "https://wzdx.wsdot.wa.gov/api/v4/WorkZoneFeed", "json", (f, _, now) => workZones(f, "WA", now)]] },
-  ID: { name: "Idaho", by: "Idaho 511", page: "https://511.idaho.gov/", has: ["closed", "work"], parts: () => [["work", "https://511.idaho.gov/api/wzdx", "json", (f, _, now) => workZones(f, "ID", now)]] },
+  ID: { name: "Idaho", by: "Idaho 511", page: "https://511.idaho.gov/", has: ["closed", "incident", "surface", "work"], open: ["closed", "work"], parts: () => [["work", "https://511.idaho.gov/api/wzdx", "json", (f, _, now) => workZones(f, "ID", now)]] },
+  // These want a key: only the collector reads them (keyed.js), and the page gets them from its file. open: the kinds there are without a key
+  OR: { name: "Oregon", by: "TripCheck", page: "https://www.tripcheck.com/", has: ["closed", "chains", "incident", "surface", "work"], open: [], parts: () => [] },
+  UT: { name: "Utah", by: "UDOT Traffic", page: "https://www.udottraffic.utah.gov/", has: ["closed", "incident", "surface", "work"], open: [], parts: () => [] },
+  CO: { name: "Colorado", by: "COtrip", page: "https://www.cotrip.org/", has: ["closed", "chains", "incident", "surface", "work", "limit"], open: [], parts: () => [] },
+  AB: { name: "Alberta", by: "511 Alberta", page: "https://511.alberta.ca/", has: ["closed", "incident", "surface", "work", "limit"], open: [], parts: () => [] },
+  AK: { name: "Alaska", by: "Alaska 511", page: "https://511.alaska.gov/", has: ["closed", "chains", "incident", "surface", "work"], open: [], parts: () => [] },
   AZ: zones("AZ", "Arizona", "Maricopa County DOT", "https://www.az511.gov/", "https://wzdxapi.aztech.org/construction"),
   ND: zones("ND", "North Dakota", "NDDOT", "https://travel.dot.nd.gov/", "https://travelfiles.dot.nd.gov/geojson_nc/wzdx_geojson.json"),
   SD: zones("SD", "South Dakota", "SDDOT", "https://sd511.org/", "https://sd.cdn.iteris-atis.com/wzdx/sd_wzdx_v1.geojson"),
@@ -159,5 +165,5 @@ const HOSTS = [...new Set(Object.values(SOURCES).flatMap(s => s.parts().map(p =>
 const OLD = 14 * 864e5, yearly = r => r.kind === "closed" && (/winter clos|for the season|seasonal/i.test(r.title + " " + r.text) || !!r.at && Date.now() - r.at > OLD);   // closed every winter or for weeks: no news, so after chains and incidents
 const rank = r => KINDS.indexOf(r.kind) * 10 - r.level + (yearly(r) ? 25 : 0) + (r.kind === "surface" && r.level < 2 ? 40 : 0) + (r.kind === "work" && r.level < 2 ? 5 : 0);   // the worst first
 const middle = r => { if (r.p) return r.p; const l = r.l.reduce((a, b) => b.length > a.length ? b : a), long = l.map((q, i) => i ? Math.hypot((q[0] - l[i - 1][0]) * .7, q[1] - l[i - 1][1]) : 0); let left = long.reduce((a, b) => a + b, 0) / 2; for (let i = 1; i < l.length; i++) { if (left <= long[i]) { const f = long[i] ? left / long[i] : 0; return [l[i - 1][0] + f * (l[i][0] - l[i - 1][0]), l[i - 1][1] + f * (l[i][1] - l[i - 1][1])] } left -= long[i] } return l[0] };
-root.roads = { waPasses, waAlerts, iaWinter, chpLog, highways, footing, HOSTS, KINDS, SOURCES, caChains, caLanes, bcEvents, workZones, mtEvents, mtSurface, mtPlace, waRoad, merged, thin, shape, local, plain, rank, yearly, middle };
+root.roads = { NUMBERED, waPasses, waAlerts, iaWinter, chpLog, highways, footing, HOSTS, KINDS, SOURCES, caChains, caLanes, bcEvents, workZones, mtEvents, mtSurface, mtPlace, waRoad, merged, thin, shape, local, plain, rank, yearly, middle };
 })(globalThis);
