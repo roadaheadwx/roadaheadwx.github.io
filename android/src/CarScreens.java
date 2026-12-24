@@ -56,6 +56,7 @@ final class CarScreens {
         @Override public void onStart(@NonNull LifecycleOwner me) { super.onStart(me); map.run("window.car?.list()"); }
         @Override public void heard(String what, String json) {
             super.heard(what, json);
+            if (what.equals("ready")) map.run("window.car?.list()");   // asked before the page was there
             if (what.equals("drives")) { drives = list(json); invalidate(); }
         }
         @NonNull @Override public Template onGetTemplate() {

@@ -63,6 +63,8 @@ public class CarTrial extends Activity {
         if (p.equals("find")) { car.getCarService(ScreenManager.class).push(new CarScreens.Find(car, CarMap.on)); CarMap.on.run("window.car?.search(" + org.json.JSONObject.quote(i.getStringExtra("text")) + ")"); return; }
         Template t = top.onGetTemplate();
         Object l = t instanceof androidx.car.app.model.ListTemplate ? ((androidx.car.app.model.ListTemplate) t).getSingleList() : t instanceof androidx.car.app.model.SearchTemplate ? ((androidx.car.app.model.SearchTemplate) t).getItemList() : null;
-        if (l != null) ((androidx.car.app.model.Row) ((androidx.car.app.model.ItemList) l).getItems().get(Integer.parseInt(p))).getOnClickDelegate().sendClick(new androidx.car.app.OnDoneCallback() { });
+        int k = Integer.parseInt(p);
+        if (l == null || ((androidx.car.app.model.ItemList) l).getItems().size() <= k) { Log.e("CarTrial", "nothing to press on " + top.getClass().getSimpleName()); return; }
+        ((androidx.car.app.model.Row) ((androidx.car.app.model.ItemList) l).getItems().get(Integer.parseInt(p))).getOnClickDelegate().sendClick(new androidx.car.app.OnDoneCallback() { });
     }
 }

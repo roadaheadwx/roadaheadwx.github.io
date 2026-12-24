@@ -15,7 +15,9 @@ def look(name):
 def page(js, car=False):
     pid = shell(f"pidof {APP}").strip()
     adb("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
-    t = [t for t in json.load(urllib.request.urlopen("http://localhost:9333/json", timeout=20)) if t["type"] == "page" and ("#car" in t["url"]) == car][0]
+    all = [t for t in json.load(urllib.request.urlopen("http://localhost:9333/json", timeout=20)) if t["type"] == "page"]
+    t = ([t for t in all if ("#car" in t["url"]) == car] or [None])[0]
+    if not t: raise RuntimeError(f"no such page among {[(t['url'], t.get('description')) for t in all]}")
     ws = websocket.create_connection(t["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": js, "awaitPromise": True, "returnByValue": True, "userGesture": True}}))
     while True:
@@ -30,7 +32,9 @@ def until(js, seconds, every=2, car=False):
     while True:
         try: got = page(js, car)
         except Exception as e: got = repr(e)
-        if got is True or time.time() > end: return got is True
+        if got is True or time.time() > end:
+            if got is not True: print("     last:", str(got)[:600])
+            return got is True
         time.sleep(every)
 def at(lon, lat): adb("emu", "geo", "fix", str(lon), str(lat))
 def front(): m = re.search(r"mCurrentFocus=(.*)", shell("dumpsys window")); return m.group(1) if m else ""
@@ -55,22 +59,24 @@ page("[...document.querySelectorAll('#areas li')].find(l=>/Idaho/.test(l.textCon
 got = until("!!JSON.parse(RoadAheadApp.areas()).have.ID", 420, 5); check("Idaho is downloaded and checked", got, str(page("RoadAheadApp.areas()"))); time.sleep(3); look("downloaded")
 time.sleep(15); page("document.getElementById('areas').close()")
 shell("cmd connectivity airplane-mode enable"); time.sleep(6); check("there is no connection", page("fetch('https://www.example.com/',{mode:'no-cors'}).then(()=>false,()=>true)") is True)
-page("ahead.map.jumpTo({center:[-114.0,44.17],zoom:12}),1"); time.sleep(8); look("map-offline")   # a place that was never looked at
+page("ahead.map.jumpTo({center:[-111.785,43.826],zoom:13}),1"); time.sleep(8); look("map-offline")   # a place that was never looked at
 check("the map is drawn from the download", until("ahead.map.queryRenderedFeatures().length>20", 30), str(page("ahead.map.queryRenderedFeatures().length")))
 began = time.time(); page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)")
 check("a route is found without a connection", until("!!planner.drive.routes[0]?.local", 90, 1), f"{time.time() - began:.0f} s " + str(page("JSON.stringify([planner.problem,planner.drive.routes.map(r=>[r.title,Math.round(r.length/1609),Math.round(r.time/60)])])"))); time.sleep(6); look("route-offline")
+WAYS = "ahead.map.queryRenderedFeatures({layers:['ways']}).length>0"
+check("the route is on the map", until(WAYS, 20), str(page("JSON.stringify((m=>{const s=m.getSource('ways');return {src:!!s,layer:!!m.getLayer('ways'),loaded:s&&m.isSourceLoaded('ways'),n:s?._data?.geojson?.features?.length,busy:s?._isUpdatingWorker,wait:!!s?._pendingWorkerUpdate?.data,keys:s&&Object.keys(s).filter(k=>/pend|updat|abort/i.test(k)),styled:m.isStyleLoaded(),z:m.getZoom(),tiles:m.areTilesLoaded()}})(ahead.map))")) + adb("logcat", "-d", "-s", "chromium:*")[-1500:])
 print("memory:", re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {APP}")))
 
 # The drive, still without a connection
 page("ahead.kept.agreed=true;guide.start(planner.drive,false)"); time.sleep(4)
 way = json.loads(page("JSON.stringify([...Array(12)].map((_,i)=>{const s=drive.spot(planner.drive.routes[0],60+i*120);return [s.lon,s.lat]}))"))
 for lon, lat in way: at(lon, lat); time.sleep(1.2)
-look("driving"); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
+look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
 shell("cmd connectivity airplane-mode disable"); time.sleep(15)
 
 # The car takes the drive over
 adb("logcat", "-c"); shell(f"am start -W -n {APP}/.CarTrial"); time.sleep(12); look("car-handed")
-check("the drive goes on in the car", until("guide.on", 30, car=True) and page("!guide.on") is True, log("CarTrial")[-600:])
+check("the drive goes on in the car", until("guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
 for lon, lat in way[-4:]: at(lon, lat); time.sleep(1.5)
 time.sleep(3); look("car-driving"); check("the car shows the directions", said(r"Going: .+ in .+rest \d+ s", 20), log("CarTrial")[-400:])
 shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("guide.on", True) is True)
@@ -84,5 +90,5 @@ shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); ti
 check("leaving the car gives the drive back to the phone", until("guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
 page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
 page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
-crash = adb("logcat", "-d", "-b", "crash"); check("nothing crashed", APP not in crash and "BROKEN" not in log("CarTrial"), crash[-1500:] + "\n".join(l for l in log("CarTrial").splitlines() if "BROKEN" in l)[:800])
+crash = adb("logcat", "-d", "-b", "crash"); check("nothing crashed", APP not in crash and "BROKEN" not in log("CarTrial"), crash[:2500] + "\n".join(l for l in log("CarTrial").splitlines() if "BROKEN" in l)[:800])
 if bad: sys.exit("Bad: " + ", ".join(bad))
