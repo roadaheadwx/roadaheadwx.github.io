@@ -12,5 +12,10 @@ function after(s, { hours, temp, sun = 0, snow = 0, rain = 0, lit = 1 }) {
 /** 0 neither, 1 wet, 2 snow or ice, NaN not known: [on main roads, on small ones]. rain3: water of the last 3 hours */
 function lies(s, now, rain3) { if (now !== now) return [NaN, NaN]; const wet = rain3 >= .008 ? 1 : 0, main = s.main >= .06 && now <= 36 || s.pack >= .08 && now <= 34 || s.rest >= 4 && now <= 34 || s.water >= .03 && now <= 32;   // the last: rain that freezes later
   return [main ? 2 : wet, main || s.small >= .5 && now <= 34 ? 2 : wet] }
-root.melt = { DAYS, SHADE, start, after, lies };
+/** Light at a place and time, from the height of the sun and the clouds in percent */
+function light(lat, lon, t, sky) {
+  const R = Math.PI / 180, day = (t - Date.UTC(new Date(t).getUTCFullYear(), 0, 1)) / 864e5, tilt = -23.44 * R * Math.cos(2 * Math.PI * (day + 10) / 365), turn = ((t % 864e5) / 36e5 - 12 + lon / 15) * 15 * R, up = Math.sin(lat * R) * Math.sin(tilt) + Math.cos(lat * R) * Math.cos(tilt) * Math.cos(turn);
+  return up > 0 ? 950 * up * (1 - .75 * ((sky ?? 50) / 100) ** 3.4) : 0;
+}
+root.melt = { DAYS, SHADE, LAYER, light, start, after, lies };
 })(globalThis);

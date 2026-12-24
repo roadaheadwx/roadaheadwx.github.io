@@ -24,10 +24,10 @@ async function make(area, t) {
   if (missed > all / 10) throw Error(`${area}: ${missed} of ${all} files missing`);
   const code = new Uint8Array(size), other = new Uint8Array(size); for (let i = 0; i < size; i++) { const [a, b] = roads.map(q => melt.lies(q.s[i], temp[i], rain3[i])); if (a[0] !== a[0]) { code[i] = 3; continue } code[i] = a[0]; other[i] = a[1] | b[0] << 2 | b[1] << 4 }
   const grid = n => ({ cols: Math.ceil(h.cols / n), rows: Math.ceil(h.rows / n), tie: h.tie, step: h.step.map(s => s * n) }), fine = grid(n), wide = q => joined(lies.WIDE / n, fine, q);
-  return { grid: fine, wide: grid(lies.WIDE), code, other, temp: wide(temp), snow: wide(snow24), rain: wide(rain24), deep: wide((await opened(depth, n)).o) };
+  return { grid: fine, wide: grid(lies.WIDE), code, other, temp: wide(temp), snow: wide(snow24), rain: wide(rain24), deep: wide((await opened(depth, n)).o), main: wide(Float32Array.from(roads[0].s, s => s.main)), pack: wide(Float32Array.from(roads[0].s, s => s.pack)) };
 }
 (async () => {
-  let old = null; if (last) try { const b = /^https:/.test(last) ? await get(last, 2) : fs.readFileSync(last); const m = b && lies.unpack(new Uint8Array(zlib.gunzipSync(b))); old = b && { b, t: m.areas.conus?.other ? m.t : 0 } } catch {} const keep = () => { if (old) fs.writeFileSync(out, old.b) }, top = Math.floor(Date.now() / H) * H; const late = setTimeout(() => { keep(); console.log("not made: too slow"); process.exit() }, 24e4);   // the reports do not wait longer
+  let old = null; if (last) try { const b = /^https:/.test(last) ? await get(last, 2) : fs.readFileSync(last); const m = b && lies.unpack(new Uint8Array(zlib.gunzipSync(b))); old = b && { b, t: m.areas.conus?.pack ? m.t : 0 } } catch {} const keep = () => { if (old) fs.writeFileSync(out, old.b) }, top = Math.floor(Date.now() / H) * H; const late = setTimeout(() => { keep(); console.log("not made: too slow"); process.exit() }, 24e4);   // the reports do not wait longer
   if (old?.t >= top) { keep(); return console.log("already made:", iso(old.t)) } for (let i = Math.min(4, Math.max(1, require("os").cpus().length - 1)); i > 0; i--) { const w = new Worker(__filename); w.unref(); idle.push(w) }
   try {
     versions = FC.versions((await get(`${NBM}?list-type=2&delimiter=/`)).toString()).map(v => v.slice(0, -1)).slice(0, 2);

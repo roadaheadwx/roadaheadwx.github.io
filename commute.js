@@ -39,7 +39,7 @@ const lean = r => ({ shape: r.shape, cum: r.cum, sec: r.sec, turns: r.turns, end
 async function forecast(r, c, now) {
   if (!r.places) { let list = D.heightList(r); try { list = D.heights(list, await (c.server ?? server)("height", D.heightAsk(list))) } catch {} r.places = root.trip.places(list, most(r)) }
   const days = c.ahead ? Math.min(16, c.ahead + 2) : 16, few = r.places.filter((_, i, l) => l.length < 6 || i % 2 === 0 || i === l.length - 1);
-  r.all = D.readForecast(await ask(D.forecastAt(r.places).replace("forecast_days=16", `forecast_days=${days}`)), r.places, now); try { r.past = D.readPast(await ask(D.pastAsk(few)), few) } catch {}
+  r.all = D.readForecast(await ask(D.forecastAt(r.places).replace("forecast_days=16", `forecast_days=${days}`)), r.places, now); r.past = await root.lies.along(r, few, ask).catch(() => null) ?? r.past;
   await D.drifts(r, ask).catch(() => {});
 }
 /** Brings both ways of a saved drive up to date. every: the road reports, or null to leave those there are */
