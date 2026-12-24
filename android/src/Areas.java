@@ -44,7 +44,7 @@ final class Areas {
         File out = c.getExternalFilesDir("areas");   // the download service may write here, other apps may not
         dir = out != null ? out : new File(c.getNoBackupFilesDir(), "areas");
         dir.mkdirs();
-        for (String id : notes.getAll().keySet()) if (id.length() == 2) { JSONObject o = note(id); if (o != null && o.has("ready")) open(id); }
+        for (String id : notes.getAll().keySet()) if (id.length() == 2) { JSONObject o = note(id); if (o == null || !o.has("ready")) continue; if (file(id, "pmtiles", true).exists() && file(id, "roads", true).exists()) open(id); else if (!o.has("next")) notes.edit().remove(id).apply(); }   // the files can be gone, as after a move to another phone
     }
 
     static boolean known(String id) { return id != null && id.matches("[A-Z]{2}"); }
