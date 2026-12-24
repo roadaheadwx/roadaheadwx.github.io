@@ -41,7 +41,7 @@ const even = v => { const f = Math.floor(v), d = v - f; return d < .5 ? f : d > 
 const bearing = (x0, y0, x1, y1) => (Math.atan2((x1 - x0) * Math.cos(y0 / 1e6 * RAD), y1 - y0) / RAD + 360) % 360, turn = (a, b) => (b - a + 540) % 360 - 180;
 /** Directions at the two ends of a way as it is driven: [at its start, at its end], over the first and last 25 meters */
 function ways(g, s) {
-  g.way ??= new Map(); const was = g.way.get(s >> 1); let w = was; if (!w) { const p = shape(g, s >> 1), n = p.length, k = Math.cos(p[1] / 1e6 * RAD), far = (i, j) => Math.hypot((p[i] - p[j]) * k, p[i + 1] - p[j + 1]) * METER; let a = 2; while (a < n - 2 && far(0, a) < 25) a += 2; let b = n - 4; while (b > 0 && far(n - 2, b) < 25) b -= 2; w = [bearing(p[0], p[1], p[a], p[a + 1]), bearing(p[b], p[b + 1], p[n - 2], p[n - 1])]; if (g.way.size > 4e5) g.way.clear(); g.way.set(s >> 1, w) } return s & 1 ? [(w[1] + 180) % 360, (w[0] + 180) % 360] : w;
+  g.way ??= new Float32Array(2 * g.E).fill(-1); const q = s >> 1 << 1; if (g.way[q] < 0) { const p = shape(g, s >> 1), n = p.length, k = Math.cos(p[1] / 1e6 * RAD), far = (i, j) => Math.hypot((p[i] - p[j]) * k, p[i + 1] - p[j + 1]) * METER; let a = 2; while (a < n - 2 && far(0, a) < 25) a += 2; let b = n - 4; while (b > 0 && far(n - 2, b) < 25) b -= 2; g.way[q] = bearing(p[0], p[1], p[a], p[a + 1]); g.way[q + 1] = bearing(p[b], p[b + 1], p[n - 2], p[n - 1]) } const u = g.way[q], v = g.way[q + 1]; return s & 1 ? [(v + 180) % 360, (u + 180) % 360] : [u, v];
 }
 /** The edges by squares of 1/50 degree, in plain arrays: a region has up to millions of them */
 function squares(g) {
@@ -86,8 +86,8 @@ function search(g, A, B, { shut = new Set(), dear = null, heading = null, only =
   while (heap.size) {
     if (end && heap.k[0] >= end.c) break; const s = heap.pop(); if (done[s]) continue; done[s] = 1; const e = s >> 1, n = g.end(s), c = best[s], rules = g.rules.get(e)?.filter(r => r[0] === n), must = rules?.find(r => r[2]), free = t => !rules?.length || (must ? t === must[1] : !rules.some(r => r[1] === t));
     for (const v of goal.get(n) ?? []) if (free(v.b.e)) finish(v, c + delay(g, s, v.s) + v.part * price(v.b.e) + v.b.off * .4, s);
-    const away = wide ? 0 : Math.min(far(g.lon[n], g.lat[n], bx, by), far(g.lon[n], g.lat[n], ax, ay)), least = away > 6e4 ? 4 : away > 12e3 ? 5 : 15, dead = g.first[n + 1] - g.first[n] === 1;
-    for (let i = g.first[n]; i < g.first[n + 1]; i++) { const t = g.out[i], f = t >> 1, k = g.kind[f] & 15; if (done[t] || k > least && k !== FERRY || shut.has(f) || f === e && !dead || !free(f)) continue; const v = c + delay(g, s, t) + price(f) + (g.more[f] & PRIVATE && !(g.more[e] & PRIVATE) ? 400 : 0); if (v < best[t]) { best[t] = v; came[t] = s; heap.push(v + guess(g.end(t)), t) } }
+    const away = wide ? 0 : Math.min(far(g.lon[n], g.lat[n], bx, by), far(g.lon[n], g.lat[n], ax, ay)), least = away > 2.5e5 ? 2 : away > 1.2e5 ? 3 : away > 6e4 ? 4 : away > 12e3 ? 5 : 15, dead = g.first[n + 1] - g.first[n] === 1;
+    for (let i = g.first[n]; i < g.first[n + 1]; i++) { const t = g.out[i], f = t >> 1, k = g.kind[f] & 15; if (done[t] || k > least && k !== FERRY || shut.has(f) || f === e && !dead || !free(f)) continue; const o = c + price(f) + (g.more[f] & PRIVATE && !(g.more[e] & PRIVATE) ? 400 : 0); if (o >= best[t]) continue; const v = o + delay(g, s, t); if (v < best[t]) { best[t] = v; came[t] = s; heap.push(v + guess(g.end(t)), t) } }
   }
   if (!end) return wide ? null : search(g, A, B, { shut, dear, heading, only, wide: true }); if (end.one) return { path: [end.s], a: end.a, b: end.b, cost: end.c }; const path = [end.s]; let s = end.last; while (s >= 0) { path.unshift(s); if (came[s] === -2) break; s = came[s] } return { path, a: start.get(path[0]), b: end.b, cost: end.c };
 }
