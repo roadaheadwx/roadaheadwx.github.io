@@ -176,3 +176,10 @@ Limits known:
 - Android Auto: `CarApp`, `CarMap` (the page on the car's display, `#car`, `car.js`), `CarScreens` (lists and directions as the car wants them). A drive moves between phone and car. Tried with a stand-in for the car in the emulator (`android/trial/`), never in a car. Android Auto shows apps from outside Google Play only with "Unknown sources" on, in its developer settings.
 - Sync: `sync.js` and `syncing.js`, the server is `worker/sync.js` (Cloudflare Worker `roadahead-sync`, D1 database bound as `DB`). The button shows once the server answers.
 - Not built: the forecast of a whole state offline.
+
+## Blowing snow
+
+A danger of its own on drives and commutes (drive.js: `blowing`, `drifts`), as it also comes with a clear sky.
+- "Blowing snow": the National Weather Service's hourly weather (backup.js: `blowingAt`), asked after the main forecast and only where it freezes. Level 3 where one sees at most a quarter mile, 2 for definite or widespread or up to a mile, else 1. US only, about 7 days.
+- "Blowing snow possible": our estimate elsewhere. At least an inch of snow in the last 48 hours that has not thawed or been rained on, and wind 3 mph above what moves it: 17 mph in the cold to 22 near freezing (averages for dry and wet snow, Li and Pomeroy 1997). Level 2 from 10 mph more, never 3. The margins and the inch are our own choice and not compared with reports. It knows neither shelter nor open country, nor old snow.
+- Later: High Route's spot forecast and routes. Its backup.js is the same file.

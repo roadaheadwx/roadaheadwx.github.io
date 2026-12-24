@@ -22,7 +22,7 @@ function judge(r, start, now = Date.now()) {
     items.push({ kind: k, level: c === "now" && k === "closed" && !soon ? 2 : k === "closed" ? 3 : k === "chains" ? Math.min(3, m.r.level + 1) : k === "surface" ? m.r.level - 1 : k === "incident" ? 2 : 1, words: m.r.title + (c === "now" ? ", as reported now" : ""), t: D.timeAt(r, p, m.a) });
   }
   if (r.past && !items.some(q => q.kind === "surface")) { const q = steps.find(s => D.estimate(r.past, s.d, s.t) === "Snow or ice"); if (q) items.push({ kind: "surface", level: 1, words: "Snow or ice on the road possible", t: q.t }) }
-  const seen = new Set(), short = items.sort((a, b) => b.level - a.level || a.t - b.t).filter(q => !seen.has(q.words) && seen.add(q.words)); for (const q of short) if (!["snow", "ice", "rain", "wind", "fog", "storm"].includes(q.kind)) score += [0, 5, 30, 120][q.level];
+  const seen = new Set(), short = items.sort((a, b) => b.level - a.level || a.t - b.t).filter(q => !seen.has(q.words) && seen.add(q.words)); for (const q of short) if (!["snow", "ice", "rain", "wind", "blow", "fog", "storm"].includes(q.kind)) score += [0, 5, 30, 120][q.level];
   return { start, end: p.end, level: short[0]?.level ?? 0, score, items: short };
 }
 const judged = (c, now = Date.now()) => { const l = trips(c, now).map(t => ({ ...t, is: judge(t.side === "out" ? c.there : c.home, t.start, now) })); const last = l.findLastIndex(t => t.is); return l.slice(0, last + 1) };
@@ -40,6 +40,7 @@ async function forecast(r, c, now) {
   if (!r.places) { let list = D.heightList(r); try { list = D.heights(list, await (c.server ?? server)("height", D.heightAsk(list))) } catch {} r.places = root.trip.places(list, most(r)) }
   const days = c.ahead ? Math.min(16, c.ahead + 2) : 16, few = r.places.filter((_, i, l) => l.length < 6 || i % 2 === 0 || i === l.length - 1);
   r.all = D.readForecast(await ask(D.forecastAt(r.places).replace("forecast_days=16", `forecast_days=${days}`)), r.places, now); try { r.past = D.readPast(await ask(D.pastAsk(few)), few) } catch {}
+  await D.drifts(r, ask).catch(() => {});
 }
 /** Brings both ways of a saved drive up to date. every: the road reports, or null to leave those there are */
 async function gather(d, c, every, route = server, now = Date.now()) {

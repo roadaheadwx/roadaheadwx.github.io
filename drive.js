@@ -47,7 +47,7 @@ const heightGap = r => Math.max(400, r.length / 900); const heightList = r => { 
 const heightAsk = list => ({ shape: list.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5) })) });
 const heights = (list, answer) => list.map((p, i) => ({ ...p, h: Number.isFinite(answer?.height?.[i]) ? answer.height[i] : null }));
 const forecastAt = places => root.forecast.along(places).replace("hourly=", "hourly=visibility%2C");
-function readForecast(answer, places, now) { const list = Array.isArray(answer) ? answer : [answer]; return places.map((p, i) => { const a = list[i], s = root.forecast.readSpot(a, now), v = a.hourly.visibility_best_match ?? a.hourly.visibility, see = new Map(a.hourly.time.map((t, k) => [t * 1000, v?.[k] ?? null])); s.hours.forEach(h => h.vis = see.get(h.t) ?? null); return { ...p, hours: s.hours, ...(a.nws && { nws: true }) } }) }
+function readForecast(answer, places, now) { const list = Array.isArray(answer) ? answer : [answer]; return places.map((p, i) => { const a = list[i], s = root.forecast.readSpot(a, now), v = a.hourly.visibility_best_match ?? a.hourly.visibility, see = new Map(a.hourly.time.map((t, k) => [t * 1000, v?.[k] ?? null])); s.hours.forEach(h => h.vis = see.get(h.t) ?? null); return { ...p, hours: s.hours, ...(a.nws && { nws: true }), ...(a.blow && { blow: a.blow }) } }) }
 // Where no one reports what lies on the road: an estimate from the weather of the last three days. In a test against 129 reports in five states it found 40 of 59 roads with snow or ice, and named 25 of 70 others too
 const pastAsk = places => "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: places.map(p => p.lat.toFixed(4)).join(), longitude: places.map(p => p.lon.toFixed(4)).join(), ...(places.every(p => Number.isFinite(p.h)) ? { elevation: places.map(p => Math.round(p.h)).join() } : {}), hourly: "temperature_2m,precipitation,snowfall,snow_depth", past_days: 3, forecast_days: 10, timeformat: "unixtime", temperature_unit: "fahrenheit" });
 const readPast = (answer, places) => { const list = Array.isArray(answer) ? answer : [answer]; return places.map((p, i) => { const h = list[i].hourly; return { d: p.d, t: h.time[0] * 1000, temp: h.temperature_2m, water: h.precipitation, snow: h.snowfall, deep: h.snow_depth } }) };
@@ -56,17 +56,33 @@ function estimate(past, d, t) {
   if (!past?.length) return null; const p = nearest(past, d), n = Math.round((t - p.t) / HOUR); if (n < 24 || !Number.isFinite(p.temp[n])) return null; const last = (l, c) => l.slice(Math.max(0, n - c + 1), n + 1).filter(Number.isFinite), sum = l => l.reduce((a, b) => a + b, 0), now = p.temp[n], rain = sum(last(p.water, 24)) / 25.4;
   if (Math.max(...last(p.temp, 24)) <= 32 && (sum(last(p.snow, 72)) / 2.54 >= .6 || (p.deep[n] ?? 0) * 39.4 >= 1) || rain >= .03 && now <= 33 || sum(last(p.snow, 24)) / 2.54 >= .2 && now <= 35) return "Snow or ice"; return sum(last(p.water, 3)) >= .2 ? "Wet" : "";
 }
+
+// ---- Blowing snow, a danger of its own that also comes with a clear sky. Where the National Weather Service forecasts, its word; elsewhere an estimate, which knows neither shelter nor open country
+const CALM = 17, WET = 22;   // mph of wind that on average moves dry and wet snow (Li and Pomeroy 1997: 7.7 and 9.9 m/s)
+const lifts = temp => CALM + (WET - CALM) * Math.min(1, Math.max(0, (temp - 20) / 12));
+/** { level, words } or null. Snow of the last two days that has neither thawed nor been rained on, and wind enough to lift it into the view */
+function blowing(p, t, w) {
+  const b = p.blow; if (b && t < b.until) { const m = b.list.filter(q => t >= q[0] && t < q[1]).reduce((a, q) => !a || q[2] > a[2] ? q : a, null); return m && { level: m[2], words: !m[3] ? "Blowing snow possible" : m[4] !== null && m[4] <= 1610 ? "Blowing snow, low visibility" : "Blowing snow" } }
+  if (w.wind === null || w.temp === null || w.temp > 33) return null; const over = w.wind - lifts(w.temp); if (over < 3) return null;
+  const n = Math.round((Math.ceil(t / HOUR) * HOUR - p.hours[0].t) / HOUR), at = k => p.hours[k] ?? (p.before && k < 0 ? p.before[p.before.length + k] : null); let loose = 0; for (let k = n - 47; k <= n; k++) { const h = at(k); if (!h) continue; if (h.temp > 33 || h.water - h.snow / .7 >= .3) loose = 0; else loose += h.snow ?? 0 } return loose >= 2.5 ? { level: over >= 13 ? 2 : 1, words: "Blowing snow possible" } : null;
+}
+/** Brings what blowing() needs, after the forecast itself: r.all gets it in place. Asked only where it freezes, and the snow before now only where the wind could move it and no one else says */
+async function drifts(r, ask) {
+  const all = r.all; if (!all) return false; const cold = all.filter(p => !p.blow && p.hours.some(h => h.temp !== null && h.temp <= 34)); if (!cold.length) return false; (await root.backup.blowingAt(cold, ask)).forEach((b, i) => { if (b) cold[i].blow = b });
+  const windy = cold.filter(p => !p.blow && p.hours.slice(0, 48).some(h => h.temp !== null && h.temp <= 33 && (h.wind ?? 0) * 1.15078 >= lifts(h.temp) + 3)); if (windy.length) try { const got = readPast(await ask(pastAsk(windy.map(({ d, lat, lon, h }) => ({ d, lat, lon, h }))).replace("forecast_days=10", "forecast_days=1")), windy); windy.forEach((p, i) => { const q = got[i], n = Math.round((p.hours[0].t - q.t) / HOUR); p.before = Array.from({ length: Math.max(0, Math.min(48, n)) }, (_, k) => n - Math.min(48, n) + k).map(k => ({ temp: q.temp[k], water: q.water[k] ?? 0, snow: q.snow[k] ?? 0 })) }) } catch {} return true;
+}
 const gapOf = r => r.length / Math.min(14, Math.max(4, Math.round(r.length / 4e4)));   // meters between the places asked for warnings
 const nearest = (all, d) => all.reduce((a, b) => Math.abs(b.d - d) < Math.abs(a.d - d) ? b : a);
 function weather(all, d, t) {
   const w = root.trip.weather(all, d, t); if (!w) return null; const p = nearest(all, d), n = Math.round((Math.ceil(t / HOUR) * HOUR - p.hours[0].t) / HOUR); let wet = 0; for (let k = 0; k < 6; k++) wet += p.hours[n - k]?.water ?? 0;
-  return { ...w, vis: p.hours[Math.max(0, Math.min(p.hours.length - 1, Math.round((t - p.hours[0].t) / HOUR)))].vis, wet, gust: w.gust === null ? null : w.gust * 1.15078, wind: w.wind === null ? null : w.wind * 1.15078 };   // knots to miles per hour
+  const out = { ...w, vis: p.hours[Math.max(0, Math.min(p.hours.length - 1, Math.round((t - p.hours[0].t) / HOUR)))].vis, wet, gust: w.gust === null ? null : w.gust * 1.15078, wind: w.wind === null ? null : w.wind * 1.15078 }; out.blow = blowing(p, t, out); return out;   // knots to miles per hour
 }
 /** What makes driving harder: [kind, level 1 to 3, words] */
 function dangers(w) {
   const out = [], inch = w.snow / 2.54; if (w.kind === 3 && w.water >= .05) out.push(["ice", 3, "Freezing rain"]); else if (w.temp !== null && w.temp <= 34 && w.wet >= .3 && !(w.kind === 2 && inch >= .02)) out.push(["ice", w.temp <= 31 ? 2 : 1, "Ice possible"]);
   if (w.kind !== 3 && inch >= .02) out.push(["snow", inch >= .75 ? 3 : inch >= .2 ? 2 : 1, w.kind === 1 ? "Rain and snow" : inch >= .75 ? "Heavy snow" : inch >= .2 ? "Snow" : "Light snow"]); else if (w.kind === 0 && w.water >= 4) out.push(["rain", w.water >= 8 ? 2 : 1, w.water >= 8 ? "Very heavy rain" : "Heavy rain"]);
-  if (w.gust !== null && w.gust >= 40) out.push(["wind", w.gust >= 70 ? 3 : w.gust >= 55 ? 2 : 1, `Gusts to ${Math.round(root.units.wind(w.gust) / 5) * 5} ${root.units.blow}`]); if (w.vis !== null && w.vis < 1200 && !out.some(o => o[0] === "snow")) out.push(["fog", w.vis < 300 ? 2 : 1, w.vis < 300 ? "Dense fog" : "Fog"]);
+  if (w.gust !== null && w.gust >= 40) out.push(["wind", w.gust >= 70 ? 3 : w.gust >= 55 ? 2 : 1, `Gusts to ${Math.round(root.units.wind(w.gust) / 5) * 5} ${root.units.blow}`]); if (w.blow) out.push(["blow", w.blow.level, w.blow.words]);
+  if (w.vis !== null && w.vis < 1200 && !w.blow && !out.some(o => o[0] === "snow")) out.push(["fog", w.vis < 300 ? 2 : 1, w.vis < 300 ? "Dense fog" : "Fog"]);
   if (w.code >= 95 || w.storm >= 40) out.push(["storm", w.storm >= 60 || w.code >= 96 ? 2 : 1, "Thunderstorms"]); return out;
 }
 /** Every few minutes of the drive: { t, d, w, bad }; w is null where the forecast ends */
@@ -111,5 +127,5 @@ function warningsOn(list, r, p, now = Date.now()) {
 /** How hard the weather makes a start at each time: { start, end, level: the worst, minutes: in level 2 or worse, score }. null: the forecast ends before the arrival */
 function starts(r, stays, all, times) { return times.map(t => { const p = plan(r, t, stays), s = steps(r, p, all); if (!s.at(-1).w || !s[0].w) return null; const each = (p.end - p.start) / (s.length - 1) / 6e4; let score = 0, level = 0, minutes = 0, words = ""; for (const q of s) { const top = q.bad.reduce((m, b) => b[1] > m[1] ? b : m, ["", 0, ""]); if (top[1] > level) { level = top[1]; words = top[2] } score += [0, 1, 5, 20][top[1]] * each; if (top[1] >= 2) minutes += each } return { start: t, end: p.end, level, minutes: Math.round(minutes), score, words } }) }
 
-root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
+root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
 })(globalThis);
