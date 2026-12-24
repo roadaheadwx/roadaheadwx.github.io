@@ -1,0 +1,213 @@
+package io.github.roadaheadwx.roadahead;
+
+import androidx.annotation.NonNull;
+import androidx.car.app.AppManager;
+import androidx.car.app.CarContext;
+import androidx.car.app.CarToast;
+import androidx.car.app.Screen;
+import androidx.car.app.constraints.ConstraintManager;
+import androidx.car.app.model.Action;
+import androidx.car.app.model.ActionStrip;
+import androidx.car.app.model.Alert;
+import androidx.car.app.model.CarIcon;
+import androidx.car.app.model.CarText;
+import androidx.car.app.model.DateTimeWithZone;
+import androidx.car.app.model.Distance;
+import androidx.car.app.model.ItemList;
+import androidx.car.app.model.ListTemplate;
+import androidx.car.app.model.Row;
+import androidx.car.app.model.SearchTemplate;
+import androidx.car.app.model.Template;
+import androidx.car.app.navigation.model.Maneuver;
+import androidx.car.app.navigation.model.MessageInfo;
+import androidx.car.app.navigation.model.NavigationTemplate;
+import androidx.car.app.navigation.model.RoutingInfo;
+import androidx.car.app.navigation.model.Step;
+import androidx.car.app.navigation.model.TravelEstimate;
+import androidx.core.graphics.drawable.IconCompat;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
+import java.util.TimeZone;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The four screens in the car: saved drives, search, the routes to choose from, and the directions */
+final class CarScreens {
+    private CarScreens() { }
+
+    /** A screen that hears the page while it is in front */
+    abstract static class Base extends Screen implements CarMap.Ear, DefaultLifecycleObserver {
+        final CarMap map;
+        Base(CarContext c, CarMap map) { super(c); this.map = map; getLifecycle().addObserver(this); }
+        @Override public void onStart(@NonNull LifecycleOwner none) { map.ear = this; }
+        void toast(String text) { CarToast.makeText(getCarContext(), text, CarToast.LENGTH_LONG).show(); }
+        int room() { return getCarContext().getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST); }
+        CarIcon icon(int of) { return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), of)).build(); }
+        /** Directions are on, begun here or handed over by the phone */
+        void begun() { if (!(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
+        @Override public void heard(String what, String json) { if (what.equals("step")) begun(); }
+        static JSONArray list(String json) { try { return new JSONArray(json); } catch (JSONException none) { return new JSONArray(); } }
+    }
+
+    static final class Home extends Base {
+        private JSONArray drives;
+        Home(CarContext c, CarMap map) { super(c, map); }
+        @Override public void onStart(@NonNull LifecycleOwner me) { super.onStart(me); map.run("window.car?.list()"); }
+        @Override public void heard(String what, String json) {
+            super.heard(what, json);
+            if (what.equals("drives")) { drives = list(json); invalidate(); }
+        }
+        @NonNull @Override public Template onGetTemplate() {
+            ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Road Ahead").setHeaderAction(Action.APP_ICON)
+                .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> getScreenManager().push(new Find(getCarContext(), map))).build()).build());
+            if (drives == null) return t.setLoading(true).build();
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Search for a place. Drives saved on your phone also show here.");
+            for (int i = 0; i < Math.min(room(), drives.length()); i++) {
+                JSONObject d = drives.optJSONObject(i);
+                if (d == null) continue;
+                String id = d.optString("id");
+                l.addItem(new Row.Builder().setTitle(d.optString("name", "Drive")).addText(d.optString("text", " ")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, d.optString("name", "Drive"), "window.car?.saved(" + JSONObject.quote(id) + ")"))).build());
+            }
+            return t.setSingleList(l.build()).build();
+        }
+    }
+
+    static final class Find extends Base {
+        private JSONArray found = new JSONArray();
+        private boolean busy;
+        Find(CarContext c, CarMap map) { super(c, map); }
+        @Override public void heard(String what, String json) {
+            super.heard(what, json);
+            if (what.equals("found")) { found = list(json); busy = false; invalidate(); }
+        }
+        private void ask(String text) { if (text.trim().length() < 3) return; map.run("window.car?.search(" + JSONObject.quote(text) + ")"); }
+        @NonNull @Override public Template onGetTemplate() {
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Type or say a place.");
+            for (int i = 0; i < Math.min(room(), found.length()); i++) {
+                JSONObject p = found.optJSONObject(i);
+                if (p == null) continue;
+                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), "window.car?.go(" + p + ")")));
+                if (!p.optString("more").isEmpty()) r.addText(p.optString("more"));
+                l.addItem(r.build());
+            }
+            SearchTemplate.Builder t = new SearchTemplate.Builder(new SearchTemplate.SearchCallback() {
+                @Override public void onSearchTextChanged(@NonNull String text) { ask(text); }
+                @Override public void onSearchSubmitted(@NonNull String text) { ask(text); if (text.trim().length() > 2) { busy = true; invalidate(); } }
+            }).setHeaderAction(Action.BACK).setSearchHint("Where to?").setShowKeyboardByDefault(true);
+            return busy ? t.setLoading(true).build() : t.setItemList(l.build()).build();
+        }
+    }
+
+    /** The routes to a place, each with what is hard on it */
+    static final class Routes extends Base {
+        private final String name;
+        private JSONArray routes;
+        private String problem = "";
+        Routes(CarContext c, CarMap map, String name, String ask) { super(c, map); this.name = name; map.run(ask); }
+        @Override public void heard(String what, String json) {
+            super.heard(what, json);
+            if (what.equals("routes")) { routes = list(json); problem = ""; invalidate(); }
+            if (what.equals("problem")) { routes = new JSONArray(); problem = json; invalidate(); }
+        }
+        @NonNull @Override public Template onGetTemplate() {
+            ListTemplate.Builder t = new ListTemplate.Builder().setTitle(name).setHeaderAction(Action.BACK);
+            if (routes == null) return t.setLoading(true).build();
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage(problem.isEmpty() ? "No route was found." : problem);
+            for (int i = 0; i < Math.min(room(), routes.length()); i++) {
+                JSONObject r = routes.optJSONObject(i);
+                if (r == null) continue;
+                int k = i;
+                l.addItem(new Row.Builder().setTitle(r.optString("title", "Route")).addText(r.optString("text", " ")).addText(r.optString("more", " ")).setOnClickListener(() -> map.run("window.car?.start(" + k + ")")).build());
+            }
+            return t.setSingleList(l.build()).build();
+        }
+        @Override void begun() { getScreenManager().popToRoot(); getScreenManager().push(new Going(getCarContext(), map)); }
+    }
+
+    static final class Going extends Base {
+        private JSONObject step;
+        private boolean asked;
+        Going(CarContext c, CarMap map) { super(c, map); read(map.step); }
+        private void read(String json) { try { step = json == null ? null : new JSONObject(json); } catch (JSONException none) { step = null; } }
+        @Override public void heard(String what, String json) {
+            switch (what) {
+                case "step": read(json); invalidate(); break;
+                case "ended": getScreenManager().popToRoot(); break;
+                case "say": toast(json); break;
+                case "closed": closed(json); break;
+                default:
+            }
+        }
+        /** A closed road ahead: what to do is asked on the screen, and stays in the strip above */
+        private void closed(String text) {
+            asked = true;
+            if (getCarContext().getCarAppApiLevel() >= 5) {
+                getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(1, CarText.create("Road closed ahead"), 20000).setSubtitle(CarText.create(text)).setIcon(icon(R.drawable.closed))
+                    .addAction(new Action.Builder().setTitle("Way around").setOnClickListener(() -> map.run("window.car?.around()")).build())
+                    .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> { asked = false; map.run("window.car?.keep()"); invalidate(); }).build()).build());
+            } else toast("Road closed ahead: " + text);
+            invalidate();
+        }
+        private static Distance far(double m, boolean km) {
+            if (km) return m < 950 ? Distance.create(Math.round(m / 10) * 10, Distance.UNIT_METERS) : Distance.create(m / 1000, m < 9950 ? Distance.UNIT_KILOMETERS_P1 : Distance.UNIT_KILOMETERS);
+            double feet = m * 3.28084;
+            return feet < 950 ? Distance.create(Math.round(feet / 50) * 50, Distance.UNIT_FEET) : Distance.create(m / 1609.344, m / 1609.344 < 9.95 ? Distance.UNIT_MILES_P1 : Distance.UNIT_MILES);
+        }
+        /** The kinds of turn of the route server as those of the car, and their arrows */
+        private Maneuver turn(int type) {
+            int m, i;
+            switch (type) {
+                case 1: case 2: case 3: m = Maneuver.TYPE_DEPART; i = R.drawable.turn_up; break;
+                case 4: case 5: case 6: m = Maneuver.TYPE_DESTINATION; i = R.drawable.turn_end; break;
+                case 9: m = Maneuver.TYPE_TURN_SLIGHT_RIGHT; i = R.drawable.turn_soft_right; break;
+                case 10: m = Maneuver.TYPE_TURN_NORMAL_RIGHT; i = R.drawable.turn_right; break;
+                case 11: m = Maneuver.TYPE_TURN_SHARP_RIGHT; i = R.drawable.turn_sharp_right; break;
+                case 12: m = Maneuver.TYPE_U_TURN_RIGHT; i = R.drawable.turn_u_right; break;
+                case 13: m = Maneuver.TYPE_U_TURN_LEFT; i = R.drawable.turn_u_left; break;
+                case 14: m = Maneuver.TYPE_TURN_SHARP_LEFT; i = R.drawable.turn_sharp_left; break;
+                case 15: m = Maneuver.TYPE_TURN_NORMAL_LEFT; i = R.drawable.turn_left; break;
+                case 16: m = Maneuver.TYPE_TURN_SLIGHT_LEFT; i = R.drawable.turn_soft_left; break;
+                case 18: m = Maneuver.TYPE_ON_RAMP_NORMAL_RIGHT; i = R.drawable.turn_ramp_right; break;
+                case 19: m = Maneuver.TYPE_ON_RAMP_NORMAL_LEFT; i = R.drawable.turn_ramp_left; break;
+                case 20: m = Maneuver.TYPE_OFF_RAMP_SLIGHT_RIGHT; i = R.drawable.turn_ramp_right; break;
+                case 21: m = Maneuver.TYPE_OFF_RAMP_SLIGHT_LEFT; i = R.drawable.turn_ramp_left; break;
+                case 23: m = Maneuver.TYPE_KEEP_RIGHT; i = R.drawable.turn_soft_right; break;
+                case 24: m = Maneuver.TYPE_KEEP_LEFT; i = R.drawable.turn_soft_left; break;
+                case 25: case 37: case 38: m = Maneuver.TYPE_MERGE_SIDE_UNSPECIFIED; i = R.drawable.turn_join; break;
+                case 26: m = Maneuver.TYPE_ROUNDABOUT_ENTER_CCW; i = R.drawable.turn_ring; break;
+                case 27: m = Maneuver.TYPE_ROUNDABOUT_EXIT_CCW; i = R.drawable.turn_ring; break;
+                case 28: m = Maneuver.TYPE_FERRY_BOAT; i = R.drawable.turn_up; break;
+                default: m = Maneuver.TYPE_STRAIGHT; i = R.drawable.turn_up;
+            }
+            return new Maneuver.Builder(m).setIcon(icon(i)).build();
+        }
+        @NonNull @Override public Template onGetTemplate() {
+            boolean voice = step == null || step.optBoolean("voice", true);
+            ActionStrip.Builder top = new ActionStrip.Builder();
+            if (asked && step != null && step.optBoolean("closed")) top.addAction(new Action.Builder().setTitle("Way around").setOnClickListener(() -> map.run("window.car?.around()")).build());
+            top.addAction(new Action.Builder().setIcon(icon(voice ? R.drawable.voice : R.drawable.mute)).setOnClickListener(() -> map.run("window.car?.voice()")).build());
+            top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
+            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
+                .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build()).build());
+            if (step == null) return t.setNavigationInfo(new RoutingInfo.Builder().setLoading(true).build()).build();
+            boolean km = step.optBoolean("km");
+            String note = step.optString("note");
+            if (step.optBoolean("done")) return t.setNavigationInfo(new MessageInfo.Builder("Arrived").setText(step.optString("road", "")).build()).build();
+            if (step.optBoolean("off")) t.setNavigationInfo(new MessageInfo.Builder(step.optString("text", "Finding a new route")).build());
+            else {
+                String text = step.optString("text", "Continue");
+                Step.Builder s = new Step.Builder(text).setManeuver(turn(step.optInt("type")));
+                if (!step.optString("road").isEmpty()) s.setRoad(step.optString("road"));
+                RoutingInfo.Builder r = new RoutingInfo.Builder().setCurrentStep(s.build(), far(Math.max(0, step.optDouble("left", 0)), km));
+                JSONObject then = step.optJSONObject("then");
+                if (then != null) r.setNextStep(new Step.Builder(then.optString("text", "Continue")).setManeuver(turn(then.optInt("type"))).build());
+                t.setNavigationInfo(r.build());
+            }
+            long rest = Math.max(0, step.optLong("rest"));
+            TravelEstimate.Builder e = new TravelEstimate.Builder(far(Math.max(0, step.optDouble("togo", 0)), km), DateTimeWithZone.create(System.currentTimeMillis() + rest * 1000, TimeZone.getDefault())).setRemainingTimeSeconds(rest);
+            if (!note.isEmpty() && getCarContext().getCarAppApiLevel() >= 5) e.setTripText(CarText.create(note));   // what is next on the road
+            return t.setDestinationTravelEstimate(e.build()).build();
+        }
+    }
+}

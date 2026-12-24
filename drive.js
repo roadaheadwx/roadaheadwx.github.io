@@ -21,7 +21,7 @@ function read(trip) {   // one answer of the server
     ends.push(cum.at(-1));
   }
   const by = new Map(); turns.forEach((t, k) => { const n = t.streets[0]?.replace(/ (North|South|East|West)$/, ""), l = (turns[k + 1]?.d ?? cum.at(-1)) - t.d; if (n) by.set(n, (by.get(n) ?? 0) + l) }); const main = [...by].sort((a, b) => b[1] - a[1]).filter(([, l], i) => i === 0 || l > cum.at(-1) * .08).slice(0, 3), order = turns.map(t => t.streets[0]?.replace(/ (North|South|East|West)$/, ""));
-  return { shape, cum, sec, turns, ends, length: cum.at(-1), time: sec.at(-1), title: main.map(m => m[0]).sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(", ") || "Local roads" };
+  return { shape, cum, sec, turns, ends, length: cum.at(-1), time: sec.at(-1), ...(trip.limits && { limits: trip.limits, names: trip.roads, local: true }), title: main.map(m => m[0]).sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(", ") || "Local roads" };
 }
 /** Where a route comes closest to a place, between two distances along it */
 function closest(r, lon, lat, a = 0, b = r.length) {

@@ -27,7 +27,7 @@ import java.util.Locale;
 /** During a drive: gives every location to the page and speaks its directions, also with the screen off or another app in front, with a notification for as long */
 public class Drive extends Service implements LocationListener {
     static final int NOTE = 1;
-    static volatile Main page;
+    static volatile Page page;
     static volatile Drive on;
     private TextToSpeech voice;
     private boolean ready;
@@ -75,7 +75,7 @@ public class Drive extends Service implements LocationListener {
     }
 
     @Override public void onLocationChanged(Location l) {
-        Main p = page;
+        Page p = page;
         if (p == null) { stopSelf(); return; }
         p.run(String.format(Locale.ROOT, "window.roadAheadPlace?.(%.7f,%.7f,%.1f,%.2f,%.1f,%d)", l.getLongitude(), l.getLatitude(), l.hasAccuracy() ? l.getAccuracy() : 30f,
             l.hasSpeed() ? l.getSpeed() : -1f, l.hasBearing() && l.getSpeed() > 1.5f ? l.getBearing() : -1f, l.getTime()));
@@ -121,8 +121,8 @@ public class Drive extends Service implements LocationListener {
         return b.build();
     }
 
-    /** The app was swiped away: the page that knows the way is gone */
-    @Override public void onTaskRemoved(Intent root) { stopSelf(); }
+    /** The app was swiped away: the page that knows the way is gone, unless that is the one in the car */
+    @Override public void onTaskRemoved(Intent root) { Page p = page; if (p == null || !p.car()) stopSelf(); }
 
     @Override public void onDestroy() {
         on = null;

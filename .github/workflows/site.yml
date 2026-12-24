@@ -2,7 +2,7 @@ name: Collect the road reports and publish the site
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**"]
+    paths-ignore: ["docs/**", "android/**", "worker/**"]
   schedule:
     - cron: "4,24,44 * * * *"   # GitHub skips many of these
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with: {persist-credentials: false}
-      - run: node tests/test.js && node tests/drive.js
+      - run: node tests/test.js && node tests/drive.js && node tests/roadnet.js
       - env:   # each a secret of this repository; without one, that state is left out
           KEY_OREGON: ${{ secrets.KEY_OREGON }}
           KEY_UTAH: ${{ secrets.KEY_UTAH }}
@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir site
           node collect.js site/roads.json "https://${GITHUB_REPOSITORY#*/}/roads.json"
-          git ls-files | grep -vE "^(\.github|android|tests|docs)/|^(collect|keyed|stretch)\.js$|^(oregon|miles)\.json$|^\.gitignore$" | xargs -I{} cp {} site/
+          git ls-files | grep -vE "^(\.github|android|tests|docs|worker)/|^(collect|keyed|stretch)\.js$|^(oregon|miles)\.json$|^\.gitignore$" | xargs -I{} cp {} site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with: {path: site}
   deploy:

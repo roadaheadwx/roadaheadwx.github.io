@@ -1,0 +1,59 @@
+// Sync for saved drives: what is sent of each, the window for the code, and when to sync. sync.js does the work, worker/sync.js keeps the encrypted drives
+"use strict";
+(() => {
+const SERVICE = "https://roadahead-sync.snowstakeofficial.workers.dev/", { el, kept, keep } = ahead, D = drive, APP = window.RoadAheadApp; if (APP?.car?.()) return;
+const button = (textContent, onclick, more) => el("button", { className: "pill", textContent, onclick, ...more }), whole = Math.round, tenth = v => Math.round(v * 10) / 10; let mine = null, state = "", at = null, note = "", large = [], timer = 0, working = false;
+
+// ---- A drive as it is sent: the plan and the chosen route, without forecast, reports and kept map, which each device gets for itself. Packing what was unpacked gives the same again
+function pack(d) {
+  const r = d.routes[d.pick]; return { id: d.id, name: d.name, places: d.places, stays: d.stays, start: d.now ? null : d.start, avoid: d.avoid ?? [], route: { shape: D.encode(r.shape), turns: r.turns.map(q => [q.i, tenth(r.sec[q.i]), q.type, q.text, q.soon, q.now, q.after, q.streets, q.exit, q.to]), ends: r.ends.map(whole), time: tenth(r.time), title: r.title, limits: (r.limits ?? []).map(l => l.map(whole)), names: (r.names ?? []).map(([a, b, n]) => [whole(a), whole(b), n]), local: !!r.local }, edited: d.at };
+}
+function unpack(p, old) {
+  const q = p.route, shape = D.decode(q.shape), cum = [0]; for (let i = 1; i < shape.length; i++) cum.push(cum[i - 1] + D.meters(shape[i - 1], shape[i])); const sec = new Array(shape.length).fill(0), marks = [...q.turns.map(t => [t[0], t[1]]), [shape.length - 1, q.time]]; for (let k = 0; k < marks.length - 1; k++) { const [a, s] = marks[k], [b, e] = marks[k + 1], span = cum[b] - cum[a]; for (let i = a; i <= b; i++) sec[i] = s + (span ? (cum[i] - cum[a]) / span : i === b ? 1 : 0) * (e - s) }
+  const r = { shape, cum, sec, turns: q.turns.map(([i, , type, text, soon, now, after, streets, exit, to]) => ({ i, d: cum[i], type, text, soon, now, after, streets, exit, to })), ends: q.ends, length: cum.at(-1), time: q.time, title: q.title, ...(q.limits.length && { limits: q.limits }), ...(q.names.length && { names: q.names }), ...(q.local && { local: true }) }, was = old?.routes[old.pick], same = was && D.encode(was.shape) === q.shape;
+  return { id: p.id, name: p.name, places: p.places, stays: p.stays, start: p.start ?? Date.now(), now: p.start === null, avoid: p.avoid, routes: same ? old.routes : [r], pick: same ? old.pick : 0, map: same ? old.map ?? null : null, at: p.edited };
+}
+const load = async () => { mine = (await keeping.all()).map(pack) };
+async function write({ put, drop }) { for (const id of drop) await keeping.drop(id, true); for (const p of put) { const old = await keeping.get(p.id), d = unpack(p, old); if (old?.map && !d.map) await keeping.drop(p.id, true); await keeping.put(d, true) } document.dispatchEvent(new Event("synced")) }
+function apply(what) { const by = new Map((mine ?? []).map(p => [p.id, p])); for (const p of what.put) by.set(p.id, p); for (const id of what.drop) by.delete(id); mine = [...by.values()]; writing = writing.then(() => write(what)).catch(() => {}) }
+let writing = Promise.resolve();
+
+const box = el("dialog", { id: "syncer" }); document.body.append(box); const count = () => mine?.length ?? 0;
+const text = () => !syncer.code() ? "Saved on this device only." : state === "busy" ? "Syncing…" : state === "failed" ? "Your last changes are not synced yet." : state === "large" ? `Too large to sync: ${large.join(", ")}.` : at ? `Synced ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` : "Sync is on.";
+const syncer = createDriveSync({ url: SERVICE, storage: localStorage, read: () => mine, apply, plain: p => { const { edited, ...rest } = p; return JSON.stringify(rest) }, report(s, more) {
+  state = s; if (s === "done" || s === "large") at = new Date(); large = more instanceof Array ? more : []; if (s === "gone") note = "The synced copy was deleted on another device. Your drives are still here."; tell(); if (s === "gone" && box.open) draw();
+} });
+function tell() { for (const e of document.querySelectorAll(".syncsay")) e.textContent = text() }
+async function during(work) { if (working) return; working = true; box.classList.add("wait"); try { await work() } catch { say("Could not reach the sync service. Try again in a moment.") } working = false; box.classList.remove("wait") }
+function say(t) { note = t; const p = box.querySelector(".note"); if (p) p.textContent = t }
+async function copy(what, name) { try { await navigator.clipboard.writeText(what); say(`${name} copied.`) } catch { box.querySelector("input")?.select(); say("Copying is blocked here. Select the code and copy it.") } }
+const routes = n => n === 1 ? "1 drive" : `${n} drives`;
+function draw(offered = "") {
+  const code = syncer.code(), end = [el("p", { className: "note", role: "status", textContent: note }), button("Close", () => box.close())], head = el("h2", { id: "synctitle", textContent: "Sync your drives" });
+  if (code && !offered) {
+    const erase = button("Delete the synced copy", () => { if (erase.textContent !== "Really delete?") { erase.textContent = "Really delete?"; return } during(async () => { await syncer.erase(); note = "Deleted. Your drives are still on this device."; draw() }) });
+    box.replaceChildren(head, el("p", { className: "syncsay", textContent: text() }), el("label", {}, "Your sync code", el("input", { value: code, readOnly: true, onfocus: e => e.target.select() })), el("div", { className: "acts" }, button("Copy code", () => copy(syncer.code(), "Code")), button("Copy link", () => copy(`https://roadaheadwx.github.io/#sync=${syncer.code()}`, "Link"))),
+      el("p", { className: "soft", textContent: "Enter the code on your other device, or open the link there. Anyone with it can see and change these drives." }), el("div", { className: "acts" }, button("Stop on this device", () => { syncer.stop(); note = "Sync is off on this device. Your drives are still here."; draw() }), erase), ...end); return;
+  }
+  const field = el("input", { value: offered, placeholder: "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X", autocomplete: "off", autocapitalize: "characters", spellcheck: false, enterKeyHint: "done" });
+  const join = async replace => { if (await syncer.join(field.value, replace)) { note = state === "failed" ? "Sync is on, but the drives could not be loaded yet." : ""; draw() } else say("Those drives are no longer there.") };
+  const use = el("form", { onsubmit(e) { e.preventDefault(); during(async () => {
+    if (!syncer.tidy(field.value)) return say("That is not a complete code. It has 26 letters and numbers."); say("Looking for your drives…"); const theirs = await syncer.peek(field.value); if (!theirs) return say("Nothing has that code. Check it against your other device.");
+    const n = count(); if (!n) return join(false); say("");
+    box.replaceChildren(head, el("p", { textContent: `This device has ${routes(n)} of its own.` }), button("Keep them too", () => during(() => join(false))), button("Use only the synced drives", () => during(() => join(true))), el("p", { className: "soft", textContent: `The second choice deletes the ${routes(n)} on this device.` }), ...end);
+  }) } }, el("label", {}, "Sync code from your other device", field), el("div", { className: "acts" }, el("button", { className: "pill", textContent: "Use this code" })));
+  box.replaceChildren(head, ...(offered ? [] : [el("p", { textContent: "Keeps your drives the same on your phone and computer, without an account. They are encrypted before they leave this device." }), button("Create a sync code", () => during(async () => { say("Creating…"); await syncer.create(); note = ""; draw() }), { className: "pill main" })]), use, ...end);
+}
+function open(offered) { note = ""; draw(offered); if (!box.open) box.showModal() }
+const now = () => syncer.code() ? writing.then(load).then(() => syncer.sync()) : Promise.resolve();
+function soon() { if (!syncer.code()) { load().catch(() => {}); return } clearTimeout(timer); timer = setTimeout(() => { timer = 0; now() }, 1500) }
+document.addEventListener("drives", soon); addEventListener("online", soon); document.addEventListener("visibilitychange", () => { if (document.hidden && !timer) return; clearTimeout(timer); timer = 0; now() });
+// A link with a code: it leaves the address at once
+function linked() { const m = /^#sync=(.+)$/.exec(location.hash); if (!m) return; history.replaceState(null, "", location.pathname + location.search); let c = ""; try { c = decodeURIComponent(m[1]) } catch {} open(syncer.tidy(c) && syncer.tidy(c) === syncer.tidy(syncer.code() || "") ? undefined : c) }
+/** The button is there once the service has answered */
+async function begin() {
+  await load().catch(() => {}); if (!kept.sync && !syncer.code()) try { const r = await fetch(SERVICE, { headers: { "X-Code": "0".repeat(64) }, cache: "no-store", signal: AbortSignal.timeout(8000) }); if (r.status !== 404) return; kept.sync = true; keep() } catch { return }
+  document.getElementById("foot").append(el("button", { id: "syncs", textContent: "Sync", onclick: () => open() })); window.syncing.row = () => [el("p", { className: "soft" }, el("span", { className: "syncsay", textContent: text() }), " ", el("button", { className: "link", textContent: "Sync", onclick: () => open() }))]; document.dispatchEvent(new Event("synced")); addEventListener("hashchange", linked); linked(); syncer.sync();
+}
+window.syncing = { pack, unpack, row: () => [], now, syncer }; begin();
+})();

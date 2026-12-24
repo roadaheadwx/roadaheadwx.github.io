@@ -4,3 +4,4 @@ node_modules/
 *.apk.idsig
 *.jks
 keys.txt
+android/libs/

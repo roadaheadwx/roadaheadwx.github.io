@@ -1,0 +1,82 @@
+name: Android app
+on:
+  push:
+    branches: [main, "try/**"]
+    paths: ["android/**", "*.js", "*.css", "index.html", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with: {persist-credentials: false}
+      - run: node --version; node tests/sync.mjs
+      - name: Build for testing, with a key made for this run only
+        env: {KEY_PASSWORD: testing}
+        run: |
+          keytool -genkeypair -keystore test.jks -alias test -keyalg RSA -validity 30 -storepass testing -dname CN=test
+          bash android/build.sh debug.apk ${{ github.run_number }} test.jks test debug
+          bash android/build.sh plain.apk ${{ github.run_number }} test.jks test
+          ls -l *.apk
+      - name: Try it on an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          pip install -q websocket-client==1.9.0
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"   # where both tools look
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_6
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          emulator -list-avds; sleep 5; cat emulator.log
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+          sleep 15
+          python3 android/try.py debug.apk pictures
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with: {name: pictures, path: pictures}
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with: {name: trial, path: plain.apk}
+  publish:   # https://github.com/roadaheadwx/roadaheadwx.github.io/releases/latest/download/RoadAhead.apk
+    needs: try
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # for the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with: {persist-credentials: false}
+      - name: Build and sign
+        id: sign
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "VERSION=${{ github.run_number }}" >> "$GITHUB_ENV"
+          if [ -z "$KEY" ] || [ -z "$KEY_PASSWORD" ]; then echo "No signing key yet"; exit 0; fi
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+          bash android/build.sh RoadAhead.apk ${{ github.run_number }} "$RUNNER_TEMP/key.jks" roadahead
+          rm "$RUNNER_TEMP/key.jks"; echo "signed=yes" >> "$GITHUB_OUTPUT"
+      - name: Publish
+        if: steps.sign.outputs.signed == 'yes'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release create android-$VERSION RoadAhead.apk --latest --target "$GITHUB_SHA" --title "Road Ahead for Android 0.$VERSION" \
+            --notes "Open RoadAhead.apk on an Android phone (Android 8 or newer) to install it. It also shows in Android Auto."
+      # Without the permanent key: a version to try, signed with a key made for this run only. Android cannot update it to a later one
+      - if: steps.sign.outputs.signed != 'yes'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        with: {name: trial}
+      - name: Publish a trial version
+        if: steps.sign.outputs.signed != 'yes'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          mv plain.apk RoadAhead-trial.apk
+          gh release create trial-$VERSION RoadAhead-trial.apk --prerelease --target "$GITHUB_SHA" --title "Road Ahead for Android, trial version $VERSION" \
+            --notes "To try the app on an Android phone (Android 8 or newer). It is signed with a temporary key: uninstall it before installing the regular version, which also removes the drives saved in it."
