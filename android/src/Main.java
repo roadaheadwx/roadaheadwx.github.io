@@ -39,7 +39,8 @@ import java.util.Set;
 public class Main extends Activity {
     static final String HOME = "https://appassets.androidplatform.net/";   // a name that Google keeps free for pages inside apps
     /** The sources of road reports that do not let a page ask them itself: see roads.js */
-    static final Set<String> SOURCES = new HashSet<>(Arrays.asList("cwwp2.dot.ca.gov", "api.open511.gov.bc.ca", "mt.cdn.iteris-atis.com", "wzdx.wsdot.wa.gov", "511.idaho.gov"));
+    static final Set<String> SOURCES = new HashSet<>(Arrays.asList(
+        "cwwp2.dot.ca.gov", "media.chp.ca.gov", "api.open511.gov.bc.ca", "mt.cdn.iteris-atis.com", "data.wsdot.wa.gov", "wzdx.wsdot.wa.gov", "511.idaho.gov", "wzdxapi.aztech.org", "travelfiles.dot.nd.gov", "sd.cdn.iteris-atis.com", "services.arcgis.com", "iowa-atms.cloud-q-free.com", "mn.carsprogram.org", "511wi.gov", "traveler.modot.org", "oktraffic.org", "in.carsprogram.org", "storage.googleapis.com", "api.mdottraffic.com", "us-datacloud.one.network", "api.depot.fdot.gov", "filter.ritis.org", "smartworkzones.njit.edu", "api.dx.ne-compass.com"));
     static final int PLACE = 1, DRIVE = 2;
     WebView page;
     boolean driving;

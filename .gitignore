@@ -3,3 +3,4 @@ node_modules/
 *.apk
 *.apk.idsig
 *.jks
+keys.txt

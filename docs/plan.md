@@ -139,9 +139,18 @@ Limits known:
 - At 60 mph a missed exit is noticed after about 1,000 feet.
 - The best time to leave counts weather only; roads are as reported now.
 
+## More sources, December 23, 2026
+
+- Washington without a key: mountain passes (chains, conditions), alerts, closures with a detour. California: the Highway Patrol's log of crashes and hazards; only kind, place and time are kept. Iowa: winter roads.
+- Roadwork and closures from the national list: Arizona, North and South Dakota, Minnesota, Wisconsin, Missouri, Oklahoma, Indiana, Kentucky, Mississippi, Georgia, Florida, Maryland, New Jersey, and New Hampshire, Vermont and Maine. Only numbered and named highways. Left out: Kansas (its certificate is not valid), Hawaii (did not answer), Louisiana (empty), Delaware, single cities.
+- Every other 511 site tried now wants a key: see `keys.md`.
+- The app for Android asks only for the areas in view, or ahead during a drive.
+- Not checked: terms of the Highway Patrol's log, Iowa's service, and the feeds without a license (Idaho, Iowa, Florida, New England).
+- Satellite: USGS photos, and close up the NAIP photos of the states on GeoPlatform (1 to 2 feet a pixel, 2021 to 2023, made by the USDA). Not kept offline. Its firewall refuses automated browsers, so it has been seen working only through the USGS copy, which is too slow to use. Canada: Sentinel, 30 feet a pixel.
+
 ## Open
 
 - Name: Road Ahead (GitHub name `roadaheadwx` was free on December 23, 2026). Google Play and trademarks not checked.
 - GitHub organization, made by the user, as for the others.
-- Keys, signed up for by the user: Washington first.
+- Keys, signed up for by the user: see `keys.md`.
 - Whether to pay for a route server, and how much, before stage 3 is public.
