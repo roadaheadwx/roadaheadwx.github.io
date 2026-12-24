@@ -30,6 +30,7 @@ public class CarTrial extends Activity {
         on = this;
         car = TestCarContext.createCarContext(getApplicationContext());
         car.getLifecycleOwner().getRegistry().setCurrentState(Lifecycle.State.RESUMED);   // a real car does this itself: the screens start
+        car.updateHandshakeInfo(new androidx.car.app.HandshakeInfo("trial", 7));   // and it tells what it can do
         session = new SessionController(new CarApp.Drives(), car, new Intent());
         session.moveToState(Lifecycle.State.RESUMED);
         map = car.getCarService(TestAppManager.class).getSurfaceCallback();
