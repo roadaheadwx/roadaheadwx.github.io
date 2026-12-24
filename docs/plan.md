@@ -102,7 +102,8 @@ Stage 3 is the largest by far, and the only one where a mistake reaches a person
 - `roads.js` reads each source into one form; `collect.js` asks all of them (about 3 seconds) and writes `roads.json`; `index.html` and `page.js` show it. To try it: `node collect.js roads.json`, then serve the folder.
 - `.github/workflows/site.yml` collects and publishes, asked for every 20 minutes. Not run yet.
 - A source that fails keeps its last reports for a day and is then named as missing. A Montana conditions file without any road counts as failed.
-- Map: MapLibre with OpenFreeMap, light and dark. States without reports are not marked on the map: a route through one says so, and estimates snow and ice from the weather (`guess` in planner.js, `estimate` in drive.js).
+- Map: MapLibre with OpenFreeMap, light and dark. A route through a state without reports says so, and estimates snow and ice from the weather (`guess` in planner.js, `estimate` in drive.js, from Open-Meteo).
+- Estimated conditions on the map (dashed, from zoom 5): `liesmake.js` makes `lies.gz` with the site, once an hour, from the hourly files of NOAA's National Blend of Models: the lower 48 with southern Canada, and Alaska, about 160 KB. If NOAA fails or takes over 150 seconds, the last file stays; the page uses it for 6 hours. `lies.js` holds the rule and reads the file. Beyond its area, and from zoom 8, `estimated.js` asks Open-Meteo. The rule: 0.1 inch of snow in 24 hours at 35 °F or colder, or 0.03 inch of water in 24 hours at 33 °F or colder; wet: 0.008 inch in 3 hours. Compared with the reports of seven states and provinces on December 24, 2026: 641 of 845 covered roads found, 30 of 1126 clear ones named too, but only 12 of 331 roads with icy spots. It was chosen on that one day.
 
 Found in the data:
 - DriveBC's start and end times are UTC without saying so.
