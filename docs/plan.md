@@ -1,6 +1,6 @@
 # Road Ahead: plan
 
-Draft of December 23, 2026. Stage 1 is built and not published. "Road Ahead" is a working name.
+Draft of December 23, 2026. Stages 1 to 3 and the parts of stage 4 that need no keys are built, and nothing is published. "Road Ahead" is a working name.
 
 ## Decisions by the user
 
@@ -41,7 +41,7 @@ Draft of December 23, 2026. Stage 1 is built and not published. "Road Ahead" is 
 | Website, Android or computer | Yes, the page keeps the screen on | No: the browser pauses it |
 | Website, iPhone | Yes, the page keeps the screen on | No. It would take an iPhone app |
 
-So the website plans and can navigate with the screen on; dependable navigation is the Android app's. Unlike the other two apps, its location, voice and turn logic must run in the app itself, not in the web page.
+So the website plans and can navigate with the screen on; dependable navigation is the Android app's. As built, the location and the voice are in the app, and the turn logic stays in the page, which the app keeps running with the screen off. Whether Android really lets it go on for hours has to be seen on a phone; if not, the turn logic moves into the app.
 
 ## What it does not do
 
@@ -113,6 +113,31 @@ Found in the data:
 - Caltrans has no working chain control files for districts 4, 5 and 12.
 
 Terms: Caltrans says public domain in general; DriveBC the Open Government Licence of British Columbia (named in the page); Washington's file CC0; Montana allows copying for personal or informational use, to be clarified before publishing; Idaho's terms not found yet.
+
+## Stages 2 to 4 as built
+
+| File | What |
+|---|---|
+| `drive.js` | Route, time at each place, forecast and dangers along it, reports on it, other start times |
+| `planner.js` | The panel: places, stops, start time, routes, plots, what is on the way, saved drives |
+| `nav.js`, `guide.js` | Turn logic, and the screen and voice |
+| `back.js` | Without a connection: the way back to the route over the roads in the kept map |
+| `kept.js`, `sw.js` | Saved drives, the map kept along a drive, the page without a connection |
+| `gather.js` | Asks the sources; used by the collector and by the Android app, which needs no file of ours |
+| `android/` | The app, with the page inside. `build.sh` needs only the Android SDK |
+
+Kept for offline: the route and its directions, the map along it (up to 2,600 tiles or 50 MB, 4 at a time, only when asked), forecast, warnings, road reports and speed limits, each with its age. Drives kept get a new forecast and reports while the page is open with a connection. Not possible without a connection: a new search beyond town names, a new route far from the kept one.
+
+Tested with simulated drives, not on a road:
+- Seattle to Issaquah with a stop, to arrival. Missed turns with and without a connection. A tunnel, poor location and a road beside the route (turn logic only).
+- A real closure (SR-2, California): way around while planning and while driving.
+- The way back without a connection against the server's: within 7% at four places.
+- The Android app is built, but has not run on a phone or an emulator.
+
+Limits known:
+- No live traffic. Speed limits only where OpenStreetMap has them.
+- At 60 mph a missed exit is noticed after about 1,000 feet.
+- The best time to leave counts weather only; roads are as reported now.
 
 ## Open
 

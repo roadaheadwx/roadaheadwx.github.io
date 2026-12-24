@@ -31,7 +31,7 @@ function fix(f) {
 }
 function after(o) {
   if (!s) return; const st = s.f.state; if (!st.off) { const due = D.timeAt(s.r, s.plan, st.d); s.shift = now() - due; const e = d => (D.timeAt(s.r, s.plan, d) - due) / 6e4, more = st.turn && st.left < 500 ? [] : nav.ahead(s.items, st.d, e, s.said); say([...o.say, ...more], s.faster > 3) }
-  if (o.arrived === "stop") { s.stops.shift(); say([{ kind: "turn", text: "You have reached your stop." }]) } if (o.arrived === "end") { say([{ kind: "turn", text: "You have arrived." }]); APP?.stop?.() }
+  if (o.arrived === "stop") { s.stops.shift(); say([{ kind: "turn", text: "You have reached your stop." }]) } if (o.arrived === "end") { if (!o.say.length) say([{ kind: "turn", text: "You have arrived." }]); setTimeout(() => { if (!s || s.f.state.done) APP?.stop?.() }, 6000) }
 }
 function second() { if (!s) return; if (!s.simulated && s.last && Date.now() - s.heard > 3500 && !s.f.state.off) { after(s.f.tick(Date.now())); if (!s) return; paint(); if (s.f.state.lost && !s.free) { const q = D.spot(s.r, s.f.state.d); follow({ lon: q.lon, lat: q.lat, way: q.way, speed: s.f.state.speed }, true) } } if (Date.now() - s.checked > 5 * 6e4) known(); if (!s.simulated && navigator.onLine && Date.now() - s.lastWeather > HOUR) fresh() }
 
@@ -43,6 +43,7 @@ function known() {
 }
 async function fresh() { s.lastWeather = Date.now(); const mine = s; await planner.weather(s.r); if (s === mine) known() }
 const was = hooks.reports; hooks.reports = () => { was?.(); if (s) known() };
+hooks.sources = () => { if (!s) return undefined; const on = new Set(), d = s.f.state.d; for (let i = 0; i <= 20; i++) { const q = D.spot(s.r, d + (s.r.length - d) * i / 20); ahead.areasIn([q.lon - .01, q.lat - .01, q.lon + .01, q.lat + .01]).forEach(a => on.add(a)) } return [...on] };   // while driving only the areas still ahead
 
 // ---- Off the route: a new one from the server, or without a connection the way back through the kept map
 async function lost(first) {
@@ -53,7 +54,7 @@ async function lost(first) {
   if (s !== mine) return; if (!r) { s.noway = true; paint(); return } if (!s.f.state.off && !first) return; take(r, r.offline ? "No signal. Using the kept map." : "");
 }
 function take(r, note) {   // goes on with another route; what is known of the weather goes along by place
-  const old = s.r; r.warned = old.warned ?? []; r.asked = old.asked; r.reports = old.reports; r.limits = r.offline ? null : undefined; if (old.all) { const from = r.length - (old.length - s.f.state.d); r.all = old.all.map(p => ({ ...p, d: p.d - s.f.state.d + from })).filter(p => p.d >= 0); if (r.all[0]?.d > 0) r.all.unshift({ ...D_near(old.all, s.f.state.d), d: 0 }); if (!r.all.length) r.all = null; r.warned = r.warned.map(w => ({ ...w, at: w.at.map(d => d - s.f.state.d + from).filter(d => d >= 0) })) }
+  const old = s.r; r.warned = old.warned ?? []; r.asked = old.asked; r.reports = old.reports; r.limits = r.offline ? (old.limits ?? []).map(([a, b, v]) => { const m = r.length - old.length; return [a + m, b + m, v] }).filter(l => l[0] > r.joins) : undefined; if (old.all) { const from = r.length - (old.length - s.f.state.d); r.all = old.all.map(p => ({ ...p, d: p.d - s.f.state.d + from })).filter(p => p.d >= 0); if (r.all[0]?.d > 0) r.all.unshift({ ...D_near(old.all, s.f.state.d), d: 0 }); if (!r.all.length) r.all = null; r.warned = r.warned.map(w => ({ ...w, at: w.at.map(d => d - s.f.state.d + from).filter(d => d >= 0) })) }
   s.noway = false; s.leave = null; s.r = r; s.t = { ...s.t, routes: [r], pick: 0 }; s.f = nav.follow(r); s.plan = D.plan(r, now(), s.t.stays.slice(-(s.stops.length - 1) || s.t.stays.length)); s.shift = 0; s.turnShown = -1; planner.draw([r], 0); if (s.simulated) s.restart(r); if (note) toast(note); if (!r.offline && navigator.onLine) { planner.limits(r).catch(() => {}); fresh() } known(); paint();
 }
 const D_near = (all, d) => all.reduce((a, b) => Math.abs(b.d - d) < Math.abs(a.d - d) ? b : a);

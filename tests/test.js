@@ -1,4 +1,4 @@
-"use strict"; require("../roads.js"); const { source } = require("../collect.js"), assert = require("assert"), T = Date.parse("2026-12-24T01:30:00Z"), R = roads;
+"use strict"; require("../roads.js"); require("../gather.js"); const { source } = gather, assert = require("assert"), T = Date.parse("2026-12-24T01:30:00Z"), R = roads;
 // California
 const cc = (status, more) => ({ cc: { index: "x", location: { locationName: "S Jct. 158 _ _ _ _ (20)34", nearbyPlace: "June Lake", longitude: "-119.1", latitude: "37.8", direction: "South", route: "US-395", routeSuffix: "" }, inService: "true", statusData: { status, statusTimestamp: { statusDate: "2026-12-23", statusTime: "12:00:00" } }, ...more } });
 let a = R.caChains({ data: [cc("R-0"), cc("R-2"), cc("ROAD CLOSED"), cc("-118.13"), cc("R-3", { inService: "false" })] });

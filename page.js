@@ -92,7 +92,7 @@ function choose(id, go) {
 function about() {
   chosen = null; paint(); $("about").replaceChildren(back(), el("h2", { textContent: "Where the reports come from" }), el("p", { textContent: "Check the official map before you go, and follow the signs on the road. Not every closure is reported, and reports can be late." }),
     ...Object.entries(roads.SOURCES).flatMap(([id, s]) => { const d = data?.sources[id], made = d && Object.values(d.parts).map(p => p.made), lacks = Object.keys(NAMES).filter(k => !s.has.includes(k)).map(k => NAMES[k]); return [el("h3", { textContent: s.name }), el("p", { className: "soft" }, el("a", { href: s.page, target: "_blank", rel: "noopener", textContent: s.by }), made?.length ? `, ${ago(Math.min(...made))}. ` : ", not loaded. ", lacks.length ? `No ${words(lacks)} yet.` : "", id === "BC" ? " Contains information licensed under the Open Government Licence – British Columbia." : "")] }),
-    el("h3", { textContent: "On the map" }), el("p", { className: "soft", textContent: "Gray areas: no reports are collected. Thin green lines: reported dry. Thin gray-blue lines: reported wet." }));
+    el("h3", { textContent: "On the map" }), el("p", { className: "soft", textContent: "Gray areas: no reports are collected. Thin green lines: reported dry. Thin gray-blue lines: reported wet." }), el("h3", { textContent: "Routes, forecast and places" }), el("p", { className: "soft" }, ...[["Routes: ", "Valhalla", "https://valhalla.github.io/valhalla/"], [" on the server of ", "FOSSGIS", "https://www.fossgis.de/"], [", with roads of ", "OpenStreetMap", "https://www.openstreetmap.org/copyright"], [". Search: ", "Photon", "https://photon.komoot.io/"], [". Towns: ", "GeoNames", "https://www.geonames.org/"], [" (CC BY 4.0). Forecast: ", "Open-Meteo", "https://open-meteo.com/"], [" (CC BY 4.0). Warnings: ", "National Weather Service", "https://www.weather.gov/"], [" and ", "Environment Canada", "https://weather.gc.ca/"]].flatMap(([a, t, href]) => [a, el("a", { href, target: "_blank", rel: "noopener", textContent: t })]), "."), el("p", { className: "soft", textContent: "Your start, destination and the places on the way are sent to these services to answer you. There is no live traffic." }));
   low(false); show("about"); pad();
 }
 
@@ -104,10 +104,19 @@ low(true); phone.addEventListener("change", () => { low(phone.matches); pad(); l
 
 // ---- The reports, asked for again every 5 minutes while the page is seen
 function age() { $("age").textContent = !data ? failed ? "Reports could not be loaded" : "Loading…" : failed || Date.now() - data.made > 2 * HOUR ? `Old reports: ${ago(data.made)}` : ago(data.made) }
+// The app for Android asks the sources itself, through GET, and keeps the answer; the website gets the file of the collector
+const GET = window.RoadAheadApp?.get ? "/get/" : null; let asked = 0;
+async function collected() {
+  const mine = async (url, as) => { const r = await fetch(GET + encodeURIComponent(url), { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw Error(r.status); return { body: await r[as](), made: Date.parse(r.headers.get("last-modified")) || Date.now() } }, c = await caches.open("reports"); let was = data ?? await c.match("/reports").then(r => r?.json()).catch(() => null) ?? null; if (was && !data) { data = was; use() }
+  if (was && Date.now() - was.made < 10 * 6e4 || Date.now() - asked < 4 * 6e4) return was; asked = Date.now(); const got = await gather.all(was, Date.now(), mine, hooks.sources?.()); if (Object.values(got.sources).every(s => s.missing.length + s.old.length && !Object.keys(s.parts).some(p => !s.old.includes(p)))) throw Error("nothing"); await c.put("/reports", new Response(JSON.stringify(got))); return got;
+}
 async function load() {
+  if (GET) { try { data = await collected() ?? data; failed = false } catch { failed = true } use(); age(); return }
   try { const r = await fetch("roads.json", { cache: "no-cache", signal: AbortSignal.timeout(30000) }); if (!r.ok) throw Error(r.status); const d = await r.json(); if (!d.sources) throw Error("form"); data = d; failed = false } catch { failed = true }
+  use(); age();
+}
+function use() {
   if (data) { const t = Date.now(); reports = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l) && (r.until === null || r.until > t) && (r.from === null || r.from < t + SOON)); byId = new Map(reports.map(r => [r.id, r])); every = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l)); for (const r of every) if (!byId.has(r.id)) byId.set(r.id, r); hooks.reports?.(); paint(); if (chosen && !byId.has(chosen)) choose(null); else if (!$("all").hidden) list() }
-  age();
 }
 setInterval(() => { if (!document.hidden) load() }, 5 * 6e4); setInterval(age, 3e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (data?.made ?? 0) > 5 * 6e4) load() });
 map.on("moveend", () => { kept.view = [map.getCenter().toArray().map(v => +v.toFixed(4)), +map.getZoom().toFixed(2)]; keep(); later() });

@@ -1,2 +1,5 @@
 roads.json
 node_modules/
+*.apk
+*.apk.idsig
+*.jks

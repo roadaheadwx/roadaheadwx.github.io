@@ -18,11 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with: {persist-credentials: false}
-      - run: node tests/test.js
+      - run: node tests/test.js && node tests/drive.js
       - run: |
           mkdir site
           node collect.js site/roads.json "https://${GITHUB_REPOSITORY#*/}/roads.json"
-          cp index.html page.js roads.js areas.json icon.svg site/
+          git ls-files | grep -vE "^(\.github|android|tests|docs)/|^collect.js$|^\.gitignore$" | xargs -I{} cp {} site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with: {path: site}
   deploy:
