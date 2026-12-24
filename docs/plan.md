@@ -1,0 +1,105 @@
+# Road Ahead: plan
+
+Draft of December 23, 2026. Nothing is built yet. "Road Ahead" is a working name.
+
+## Decisions by the user
+
+- A new website of its own, not part of Snow Stake or High Route. It uses forecast features of High Route.
+- You set a drive as in Google or Apple Maps, and the forecast follows along the road.
+- A drive can also be a plan with any start time, as in High Route.
+- Its own turn-by-turn navigation, not handed to another app.
+
+## What it does
+
+### Set a drive
+- Start (or "where I am"), destination and stops, by search or a tap on the map. Up to two other routes to choose from, compared by time, weather and road problems.
+- Leave now, or at any time the forecast reaches (about 10 days). Slider and stops with a stay, as in High Route. Saved drives.
+
+### The forecast along the road
+- For the time you are at each place: snow and rain, temperature (ice risk near freezing), wind and gusts, lightning, visibility where there is a source, and weather warnings.
+- On the route line, in a list by place and time, and in plots with time and mileage.
+- "Best time to leave": the same drive at other start times, side by side.
+
+### Road conditions
+- Closures, chain rules, winter conditions, incidents, construction, vehicle restrictions. On the route first, all others on the map.
+- Every item has its age, its source and a link. An item on a later drive says it is how the road is now. Construction with dates is checked against the time you pass.
+- States without data look different from states without problems.
+- A full closure on the route offers a way around.
+
+### Navigation
+- Next turn with distance, spoken directions, arrival time, remaining distance, speed limit where known.
+- Follows your location; works out a new route when you leave the line.
+- Speaks up about what is ahead: "Snow starts in 20 minutes", "Chains required at the pass, 12 miles".
+- The forecast moves with your real progress.
+- Driver safety: large text, no typing while moving, few alerts, day and night colors.
+
+## Where navigation runs
+
+| | Screen on | Screen off or another app in front |
+|---|---|---|
+| Android app | Yes | Yes, with a notification while it runs |
+| Website, Android or computer | Yes, the page keeps the screen on | No: the browser pauses it |
+| Website, iPhone | Yes, the page keeps the screen on | No. It would take an iPhone app |
+
+So the website plans and can navigate with the screen on; dependable navigation is the Android app's. Unlike the other two apps, its location, voice and turn logic must run in the app itself, not in the web page.
+
+## What it does not do
+
+- **No live traffic.** Arrival times are for a clear road, and it cannot route around a jam. Traffic data for all roads is a paid service. To be said plainly in the app.
+- Not a replacement for signs, closures and officials. A notice once before the first navigation, as on High Route's Route page.
+- No truck routes.
+
+## Sources
+
+### Routes
+Valhalla with OpenStreetMap roads, on the free server of FOSSGIS. Tried on December 23, 2026:
+
+| Tried | Result |
+|---|---|
+| Seattle to Spokane, 280 miles | about 1 second |
+| Directions | Written and spoken forms, exit signs |
+| Other routes | Seattle to Wenatchee: Snoqualmie and Blewett, or Stevens |
+| Closed road | With I-90 closed at Snoqualmie it went by Stevens Pass |
+| Limits found | An area to avoid is at most 10 km around: close a point of the road, not the whole stretch |
+| Speed limits | Known on 98% of one stretch of I-5 and I-90; back roads not checked |
+
+The server allows one request a second, promises nothing, and asks apps to name themselves. Good for building and a small number of users. **Before navigation is offered to the public it needs a server of our own or a paid one**: a driver who takes a wrong turn needs an answer. Costs to be worked out in stage 3.
+
+Search for places: Photon (OpenStreetMap), free with fair use. Street addresses are less complete than Google's.
+
+### Road conditions
+| Area | What | Access |
+|---|---|---|
+| California | Lane closures, chain controls | Open, a page can read it |
+| British Columbia | Events | Open, a page can read it |
+| Montana | Conditions, events, construction, restrictions | Open, through our job. Terms not found yet |
+| Washington | Construction open; passes, alerts, travel times | Free key |
+| Idaho | Construction open; winter roads, events | Free key |
+| Utah, Colorado, Oregon, Wyoming, Alberta | Conditions and events; to be confirmed for each | Free key |
+| Nevada | Events, conditions | No new keys at present: link only |
+| About 20 other states | Construction | National work zone list |
+
+Terms of use are read for each source before it is published.
+
+A job collects them, puts them into one form and publishes a file, as Snow Stake does for gauges. Keys stay in the job. GitHub's timer can be late, up to an hour or more: fine for construction and passes, too slow for closures during navigation. For stage 3 a small job elsewhere, every 5 minutes.
+
+### Forecast
+From High Route, whose parts for this do not touch the page and can be used as they are: forecast.js, weather.js, trip.js (time at each place along a line), hazard.js in part. High Route plans up to 200 km; drives are longer, so forecast points have to be spaced by driving time.
+
+## Stages
+
+Each is usable on its own.
+
+1. **Map of road conditions**: California, British Columbia, Montana, and construction in Washington and Idaho. Age, source and gaps.
+2. **Plan a drive**: search, route, any start time, forecast and road conditions along it, saved drives. Website and simple Android app.
+3. **Navigation**: Android app with voice, screen off, new routes. Then the website with the screen on. Needs the route server and real test drives with a passenger.
+4. **More states with keys**, best time to leave, warnings ahead by voice, offline drives.
+
+Stage 3 is the largest by far, and the only one where a mistake reaches a person who is driving. Its turn logic is first tested on recorded and simulated drives (missed turns, tunnels, parallel roads, poor location), then on real ones.
+
+## Open
+
+- Name: Road Ahead (GitHub name `roadaheadwx` was free on December 23, 2026). Google Play and trademarks not checked.
+- GitHub organization, made by the user, as for the others.
+- Keys, signed up for by the user: Washington first.
+- Whether to pay for a route server, and how much, before stage 3 is public.
