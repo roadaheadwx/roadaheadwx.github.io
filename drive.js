@@ -102,8 +102,11 @@ const blocks = m => m.r.kind === "closed"; const avoidAt = (r, m) => (m.b - m.a 
 
 // ---- Weather warnings at some places: which count for the time one is there
 /** Is the car inside the area of a warning while it is in effect? Asked was every so many meters: each place speaks for the way around it */
-const warnedAt = (w, d, t, gap) => (w.from === null || t >= w.from) && (w.until === null || t <= w.until) && w.at.some(a => Math.abs(a - d) <= gap / 2 + 1);
-function warningsOn(list, r, p) { return list.flatMap(w => { const on = w.at.filter(d => { const t = timeAt(r, p, d); return (w.from === null || t >= w.from) && (w.until === null || t <= w.until) }); return on.length ? [{ ...w, a: Math.min(...on), b: Math.max(...on) }] : [] }) }
+const warnedAt = (w, d, t, gap) => (w.from === null || t >= w.from) && (w.until === null || t <= w.until) && w.at.some(a => Math.abs(a - d) <= (w.gap ?? gap) / 2 + 1);
+/** What to say of a drive: a warning that holds now wherever the road passes through it (over: it ends before one is there); a watch, or anything else, where one is inside while it holds */
+function warningsOn(list, r, p, now = Date.now()) {
+  return list.flatMap(w => { const on = w.at.filter(d => { const t = timeAt(r, p, d); return (w.from === null || t >= w.from) && (w.until === null || t <= w.until) }), active = w.sort === "warning" && (w.from === null || w.from <= now) && (w.until === null || w.until > now), at = on.length ? on : active ? w.at : []; return at.length ? [{ ...w, a: Math.min(...at), b: Math.max(...at), over: !on.length }] : [] });
+}
 
 /** How hard the weather makes a start at each time: { start, end, level: the worst, minutes: in level 2 or worse, score }. null: the forecast ends before the arrival */
 function starts(r, stays, all, times) { return times.map(t => { const p = plan(r, t, stays), s = steps(r, p, all); if (!s.at(-1).w || !s[0].w) return null; const each = (p.end - p.start) / (s.length - 1) / 6e4; let score = 0, level = 0, minutes = 0, words = ""; for (const q of s) { const top = q.bad.reduce((m, b) => b[1] > m[1] ? b : m, ["", 0, ""]); if (top[1] > level) { level = top[1]; words = top[2] } score += [0, 1, 5, 20][top[1]] * each; if (top[1] >= 2) minutes += each } return { start: t, end: p.end, level, minutes: Math.round(minutes), score, words } }) }

@@ -1,0 +1,19 @@
+"use strict"; require("../units.js"); require("../forecast.js"); try { require("../trip.js") } catch {} require("../drive.js"); require("../estimated.js"); require("../alerts.js"); const assert = require("assert"), D = drive, H = 36e5, now = Date.parse("2026-12-24T16:00:00Z");
+// A drive of 6 hours along a line to the east, 100 km an hour
+const N = 600, r = { length: 6e5, time: 6 * 3600, ends: [6e5], shape: [], cum: [], sec: [] }; for (let i = 0; i <= N; i++) { r.shape.push([-110 + i * .01, 45]); r.cum.push(i * 1000); r.sec.push(i * 36) }
+const p = start => D.plan(r, start), at = h => D.warningsOn([{ title: "Winter Storm Watch", sort: "watch", from: now + 3 * H, until: now + 9 * H, at: [h * 1e5] }], r, p(now), now);
+assert.equal(at(2).length, 0); assert.equal(at(4).length, 1); assert.equal(at(4)[0].over, false);   // a watch that starts in 3 hours: not where one passes in 2, but where one passes in 4
+const long = w => D.warningsOn([{ from: now + 3 * H, until: now + 9 * H, at: [1e5, 2e5, 4e5, 5e5], ...w }], r, p(now), now)[0]; assert.deepEqual([long({ sort: "watch" }).a, long({ sort: "watch" }).b], [4e5, 5e5]);
+assert.equal(D.warningsOn([{ sort: "watch", from: now + 3 * H, until: now + 9 * H, at: [2e5] }], r, p(now + 2 * H), now).length, 1);   // leaving two hours later, it counts
+const w = (sort, from, until) => D.warningsOn([{ sort, from: now + from * H, until: now + until * H, at: [4e5] }], r, p(now), now)[0];
+assert.equal(w("warning", -1, 2).over, true); assert.equal(w("warning", -1, 6).over, false); assert.equal(w("watch", -1, 2), undefined); assert.equal(w("other", -1, 2), undefined); assert.equal(w("warning", 5, 8), undefined); assert.equal(w("warning", -5, -1), undefined);
+// The areas: a square with a hole, a boat warning, and what a drive passes through
+const sq = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d], [a, b]], f = (prod_type, sig, phenom, coordinates) => ({ geometry: { type: "Polygon", coordinates }, properties: { prod_type, sig, phenom, onset: "2026-12-24T06:00:00-08:00", ends: null, expiration: "2026-12-24T20:00:00-08:00", url: "https://api.weather.gov/alerts/x", cap_id: prod_type } });
+const list = alerts.read({ features: [f("Winter Storm Warning", "W", "WS", [sq(-109, 44, -107, 46), sq(-108.5, 44.5, -108, 45.5)]), f("High Wind Watch", "A", "HW", [sq(-106, 44, -105, 46)]), f("Gale Warning", "W", "GL", [sq(-111, 44, -100, 46)]), f("Air Quality Alert", " ", "", [sq(-90, 44, -89, 46)])] });
+assert.deepEqual(list.map(q => q.sort), ["warning", "watch", "other"]); assert.equal(list[0].until, Date.parse("2026-12-25T04:00:00Z")); assert(alerts.holds(list[0], -108.8, 45) && !alerts.holds(list[0], -108.2, 45)); assert.throws(() => alerts.read({ error: {} }));
+const on = alerts.along(list, r.shape.map((q, i) => ({ d: r.cum[i], lon: q[0], lat: q[1] }))); assert.deepEqual(on.map(q => q.title), ["Winter Storm Warning", "High Wind Watch"]); assert(on[1].at[0] > 399e3 && on[1].at.at(-1) < 502e3);
+assert.deepEqual(alerts.readCanada({ features: [{ properties: { alert_name_en: "snowfall warning", alert_type: "warning", status_en: "issued", expiration_datetime: "2026-12-25T00:00:00Z" } }, { properties: { alert_name_en: "fog", status_en: "ended" } }] }, now).map(q => [q.title, q.sort]), [["Snowfall warning", "warning"]]);
+// Estimates: only where no report covers the road, one group for each square
+const E = estimated, road = [[-110.05, 45.01], [-109.85, 45.01]], none = E.cut([road], .1, E.covered([])), part = E.cut([road], .1, E.covered([[[-110.05, 45.0101], [-109.95, 45.0101]]])); assert.equal(none.size, 3); const x = [...part.values()].flatMap(q => q.parts).flat().map(q => q[0]); assert(Math.min(...x) > -109.952 && Math.max(...x) > -109.851);
+assert.equal(E.stepOf([-110, 40, -109.7, 40.2]), .05); assert.equal(E.stepOf([-110, 40, -104, 43]), 1); assert.equal(E.stepOf([-130, 25, -70, 50]), null);
+console.log("ok, layers");

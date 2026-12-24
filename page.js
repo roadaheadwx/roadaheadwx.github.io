@@ -25,11 +25,11 @@ const W2 = 'fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" st
   notice: ["Notice", '<path stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="M12 11.300v5.700M12 7v.1"/>'] };
 for (const k in TYPE) TYPE[k].splice(1, 0, KIND.incident[1]); TYPE.urgent = ["Emergency road work", KIND.work[1], TYPE.repair[2].replace("#fff", "#222")];
 const face = r => { const t = roads.type(r); return t ? r.kind === "work" ? "urgent" : t : r.kind };   // the symbol of a report
-const sign = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${(KIND[k] ?? TYPE[k])[1]}" stroke="#fff" stroke-width="1.6"/>${(KIND[k] ?? TYPE[k])[2]}</svg>`)}`, off = new Set(kept.off ?? ["limit"]);
+const sign = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${(KIND[k] ?? TYPE[k])[1]}" stroke="#fff" stroke-width="1.6"/>${(KIND[k] ?? TYPE[k])[2]}</svg>`)}`, off = new Set(kept.off ?? ["limit"]); if (kept.off?.includes("surface") && !kept.bare) off.add("bare"); if (!kept.bare) off.add("alerts"); if (!kept.bare) { kept.bare = true; kept.off = [...off] }   // dry and wet roads were one switch with snow and ice; the weather warnings are off until asked for
 const dark = matchMedia("(prefers-color-scheme:dark)"), phone = matchMedia("(max-width:760px)"), TILES = "https://tiles.openfreemap.org/styles/";
 
 const hooks = {}; let every = [], data = null, areas = null, reports = [], byId = new Map(), chosen = null, failed = false;
-const shown = r => !off.has(r.kind), listed = r => shown(r) && !(r.kind === "surface" && r.level < 2);
+const shown = r => !off.has(r.kind === "surface" && r.level < 2 ? "bare" : r.kind), listed = r => shown(r) && !(r.kind === "surface" && r.level < 2);
 
 // ---- Times
 const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 2 ? "just now" : m < 90 ? `${m} min ago` : m < 36 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago` };
@@ -47,7 +47,7 @@ async function style() {
 const BOX = [[-139, 32.3], [-104, 60.2]], map = new maplibregl.Map({ container: "map", style: { version: 8, sources: {}, layers: [] }, ...(kept.view ? { center: kept.view[0], zoom: kept.view[1] } : { bounds: [[-125, 34], [-106, 52]] }), attributionControl: false, maxBounds: [[-175, 10], [-45, 75]], dragRotate: false, pitchWithRotate: false, touchPitch: false });
 map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: true })); map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "top-right");
 for (const k in units.set) units.set[k] = !!kept[k];
-const menu = open => { $("layers").hidden = !open; photo.setAttribute("aria-expanded", open) }, photo = el("button", { type: "button", title: "Base map and units", ariaLabel: "Base map and units", ariaExpanded: "false", onclick: () => menu($("layers").hidden) }); photo.setAttribute("aria-controls", "layers");
+const menu = open => { $("layers").hidden = !open; photo.setAttribute("aria-expanded", open) }, photo = el("button", { type: "button", title: "Map layers and units", ariaLabel: "Map layers and units", ariaExpanded: "false", onclick: () => menu($("layers").hidden) }); photo.setAttribute("aria-controls", "layers");
 /** A row of buttons of which one is chosen, as in the other apps */
 function choice(id, options, key, then) { const paint = () => [...$(id).children].forEach((b, i) => b.setAttribute("aria-pressed", options[i][0] === !!kept[key])); $(id).replaceChildren(...options.map(([value, textContent]) => el("button", { type: "button", textContent, onclick() { if (!!kept[key] === value) return; kept[key] = value; keep(); paint(); then() } }))); paint() }
 choice("base", [[false, "Map"], [true, "Satellite"]], "photo", () => start()); const newUnits = () => { for (const k in units.set) units.set[k] = !!kept[k]; document.dispatchEvent(new Event("units")) };
@@ -76,7 +76,7 @@ async function dress() {   // the layers over a style, again after each change o
   // Closed roads, chain controls and roadwork lie over the road, and over the route, with an edge of their own; a closed road is striped
   const OVER = ["match", ["get", "kind"], ["closed", "chains", "work"], true, false], SORT = ["-", 0, ["get", "sort"]]; map.addLayer({ id: "over-edge", type: "line", source: "lines", filter: OVER, layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": night ? "#0a1a2b" : "#fff", "line-width": WIDE(8, 15) } }, under);
   map.addLayer({ id: "lines", type: "line", source: "lines", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["-", 0, ["get", "sort"]] }, paint: {
-    "line-color": ["match", ["get", "kind"], "surface", ["match", LEVEL, 0, night ? "#5d8a68" : "#7fa98a", 1, night ? "#6f8fa8" : "#7d9db6", 2, "#4aa3f0", "#1553b0"], ...Object.entries(KIND).filter(([k]) => k !== "surface").flatMap(([k, v]) => [k, v[1]]), "#888"],
+    "line-color": ["match", ["get", "kind"], "surface", ["match", LEVEL, 0, night ? "#94845c" : "#bda873", 1, night ? "#7fa0bb" : "#6f90aa", 2, "#4aa3f0", "#1553b0"], ...Object.entries(KIND).filter(([k]) => k !== "surface").flatMap(([k, v]) => [k, v[1]]), "#888"],
     "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 1.6, OVER, 5, 3.4], 12, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 4, OVER, 10, 8]] } }, under);
   map.addLayer({ id: "shut", type: "line", source: "lines", filter: ["==", ["get", "kind"], "closed"], paint: { "line-color": "#fff", "line-width": WIDE(2, 4), "line-dasharray": [1.6, 2.2] } }, under);
   map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "icon"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
@@ -127,27 +127,36 @@ function choose(id, go, at) {   // at: where the map was clicked
   if (kept.list) { $("one").replaceChildren(back(), ...said); low(false); show("one"); pad() }
   else {
     if (!$("one").hidden || !$("about").hidden) { if (!hooks.back?.()) { show("all"); list() } pad() }
-    const p = pop = new maplibregl.Popup({ closeOnClick: false, focusAfterOpen: false, maxWidth: "300px", offset: 14, className: "report" }).setLngLat(r.l && at ? at : roads.middle(r)).setDOMContent(el("div", { className: "said" }, ...said)).addTo(map);
-    p.getElement().querySelector("button").focus({ preventScroll: true });
-    p.on("close", () => { if (pop !== p) return; pop = null; chosen = null; paint() }); if (go) map.once("moveend", () => { if (pop === p) clear() }); else clear();
+    bubble(r.l && at ? at : roads.middle(r), said, go);
   }
   paint();
   if (go) { const all = r.l ? r.l.flat() : [r.p], xs = all.map(p => p[0]), ys = all.map(p => p[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 60, maxZoom: Math.max(11, map.getZoom()), duration: still() ? 0 : 700 }) }
 }
+function bubble(at, said, go) {   // go: the map is about to move there
+  unpop(); const p = pop = new maplibregl.Popup({ closeOnClick: false, focusAfterOpen: false, maxWidth: "300px", offset: 14, className: "report" }).setLngLat(at).setDOMContent(el("div", { className: "said" }, ...said)).addTo(map);
+  p.getElement().querySelector("button").focus({ preventScroll: true });
+  p.on("close", () => { if (pop !== p) return; pop = null; chosen = null; paint() }); if (go) map.once("moveend", () => { if (pop === p) clear() }); else clear();
+}
 function about() {
   unpop(); chosen = null; paint(); $("about").replaceChildren(back(), el("h2", { textContent: "Where the reports come from" }), el("p", { textContent: "Check the official map before you go, and follow the signs on the road. Not every closure is reported, and reports can be late." }),
     ...Object.entries(roads.SOURCES).flatMap(([id, s]) => { const d = data?.sources[id], made = d && Object.values(d.parts).map(p => p.made), lacks = Object.keys(NAMES).filter(k => !has(id).includes(k)).map(k => NAMES[k]); return [el("h3", { textContent: s.name }), el("p", { className: "soft" }, el("a", { href: s.page, target: "_blank", rel: "noopener", textContent: s.by }), made?.length ? `, ${ago(Math.min(...made))}. ` : ", not loaded. ", lacks.length ? `Not covered: ${words(lacks)}.` : "", id === "BC" ? " Contains information licensed under the Open Government Licence – British Columbia." : "")] }),
-    el("h3", { textContent: "On the map" }), el("p", { className: "soft", textContent: "Thin green lines: reported dry. Thin gray-blue lines: reported wet." }), el("h3", { textContent: "Routes, forecast and places" }), el("p", { className: "soft" }, ...[["Routes: ", "Valhalla", "https://valhalla.github.io/valhalla/"], [" on the server of ", "FOSSGIS", "https://www.fossgis.de/"], [", with roads of ", "OpenStreetMap", "https://www.openstreetmap.org/copyright"], [". Search: ", "Photon", "https://photon.komoot.io/"], [". Towns: ", "GeoNames", "https://www.geonames.org/"], [" (CC BY 4.0). Forecast: ", "Open-Meteo", "https://open-meteo.com/"], [" (CC BY 4.0). Warnings: ", "National Weather Service", "https://www.weather.gov/"], [" and ", "Environment Canada", "https://weather.gc.ca/"]].flatMap(([a, t, href]) => [a, el("a", { href, target: "_blank", rel: "noopener", textContent: t })]), "."), el("p", { className: "soft", textContent: "Your start, destination and the places on the way are sent to these services to answer you. There is no live traffic." }));
+    el("h3", { textContent: "On the map" }), el("p", { className: "soft", textContent: "Solid lines are reported. Dashed lines are estimated from the weather of the last three days: in a test they found two of three roads with snow or ice, and marked some clear ones too." }), el("h3", { textContent: "Routes, forecast and places" }), el("p", { className: "soft" }, ...[["Routes: ", "Valhalla", "https://valhalla.github.io/valhalla/"], [" on the server of ", "FOSSGIS", "https://www.fossgis.de/"], [", with roads of ", "OpenStreetMap", "https://www.openstreetmap.org/copyright"], [". Search: ", "Photon", "https://photon.komoot.io/"], [". Towns: ", "GeoNames", "https://www.geonames.org/"], [" (CC BY 4.0). Forecast: ", "Open-Meteo", "https://open-meteo.com/"], [" (CC BY 4.0). Warnings: ", "National Weather Service", "https://www.weather.gov/"], [" and ", "Environment Canada", "https://weather.gc.ca/"]].flatMap(([a, t, href]) => [a, el("a", { href, target: "_blank", rel: "noopener", textContent: t })]), "."), el("p", { className: "soft", textContent: "Your start, destination and the places on the way are sent to these services to answer you. There is no live traffic." }));
   low(false); show("about"); pad();
 }
 
 // ---- The panel
 const low = v => { $("panel").classList.toggle("low", v && phone.matches); $("toggle").setAttribute("aria-expanded", !v) };
 $("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad(); later() }; $("info").onclick = about; if (!window.RoadAheadApp) $("foot").append(el("a", { href: "https://github.com/roadaheadwx/roadaheadwx.github.io/releases", target: "_blank", rel: "noopener", textContent: "Android app" }));
-for (const [k, [name]] of Object.entries(KIND)) {   // the kinds of report: above the list, and with the layers
-  const img = () => el("img", { src: sign(k), alt: "" }), tick = el("input", { type: "checkbox" }), b = el("button", {}, img(), name), say = () => { b.setAttribute("aria-pressed", !off.has(k)); tick.checked = !off.has(k) };
-  b.onclick = tick.onchange = () => { off.has(k) ? off.delete(k) : off.add(k); say(); kept.off = [...off]; keep(); paint(); list() }; say(); $("kinds").append(b); $("over").append(el("label", {}, tick, img(), name));
+// What the map shows: chosen in the menu of the layers; the row in the panel says what is on and opens the menu
+const ROADS = [["surface", "Snow and ice", "Reported"], ["bare", "Dry and wet", "Reported"], ["guess", "Estimated", ""]], SKY = ["alerts", "Weather warnings", "Warnings, watches, advisories"], TILES_ON = Object.entries(KIND).filter(([k]) => k !== "surface");
+const turn = k => { off.has(k) ? off.delete(k) : off.add(k); kept.off = [...off]; keep(); said(); paint(); list(); hooks.guessed?.(); hooks.warnings?.() };
+const row = ([k, name, text]) => { const tick = el("input", { type: "checkbox", onchange: () => turn(k) }); tick.setAttribute("role", "switch"); tick.dataset.k = k; return el("label", {}, el("i", { className: "line " + k }), el("span", {}, name, el("small", { textContent: text })), tick) };
+$("ways").append(...ROADS.map(row)); $("sky").append(row(SKY)); hooks.alerted = t => { $("sky").querySelector("small").textContent = t || SKY[2] }; $("over").append(...TILES_ON.map(([k, [name]]) => { const b = el("button", { type: "button", onclick: () => turn(k) }, el("img", { src: sign(k), alt: "" }), name); b.dataset.k = k; return b }));
+function said() {
+  for (const t of $("layers").querySelectorAll("[data-k][type=checkbox]")) t.checked = !off.has(t.dataset.k); for (const b of $("over").children) b.setAttribute("aria-pressed", !off.has(b.dataset.k));
+  $("ways").lastChild.querySelector("small").textContent = map.getZoom() < 8 ? "Zoom in to see it" : "Where no one reports"; const on = Object.keys(KIND).filter(k => !off.has(k)); $("kinds").replaceChildren(el("span", { textContent: "Map layers" }), ...on.map(k => el("img", { src: sign(k), alt: KIND[k][0] })));
 }
+said(); map.on("zoomend", said); $("kinds").onclick = () => menu($("layers").hidden);
 { const tick = $("lists").querySelector("input"); tick.checked = !!kept.list; short(); tick.onchange = () => { kept.list = tick.checked; keep(); short(); list(); pad(); later() } }   // the list of the reports in view: off until asked for
 low(true); phone.addEventListener("change", () => { low(phone.matches); pad(); later() });
 
@@ -169,13 +178,14 @@ async function load() {
   use(); age();
 }
 function use() {
-  if (data) { const t = Date.now(); reports = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l) && (r.until === null || r.until > t) && (r.from === null || r.from < t + SOON)); byId = new Map(reports.map(r => [r.id, r])); every = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l)); for (const r of every) if (!byId.has(r.id)) byId.set(r.id, r); hooks.reports?.(); paint(); if (chosen && !byId.has(chosen)) pop ? pop.remove() : choose(null); else if (!$("all").hidden) list() }
+  if (data) { const t = Date.now(); reports = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l) && (r.until === null || r.until > t) && (r.from === null || r.from < t + SOON)); byId = new Map(reports.map(r => [r.id, r])); every = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l)); for (const r of every) if (!byId.has(r.id)) byId.set(r.id, r); hooks.reports?.(); hooks.guessed?.(); paint(); if (chosen && !byId.has(chosen)) pop ? pop.remove() : choose(null); else if (!$("all").hidden) list() }
 }
 setInterval(() => { if (!document.hidden) load() }, 5 * 6e4); setInterval(age, 3e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (data?.made ?? 0) > 5 * 6e4) load() });
 map.on("moveend", () => { kept.view = [map.getCenter().toArray().map(v => +v.toFixed(4)), +map.getZoom().toFixed(2)]; keep(); later(); if (GET) { clearTimeout(load.t); load.t = setTimeout(load, 1500) } });
-map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ["worst", "points", "lines"] }).sort((a, b) => (a.layer.id === "lines") - (b.layer.id === "lines") || a.properties.sort - b.properties.sort)[0]; if (hooks.click?.(e)) { if (!hit) pop?.remove(); return } if (hit) choose(hit.properties.id, false, e.lngLat); else if (pop) pop.remove(); else if (chosen) choose(null) });
-map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines"] }).length ? "pointer" : "" });
+map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ["worst", "points", "lines"] }).sort((a, b) => (a.layer.id === "lines") - (b.layer.id === "lines") || a.properties.sort - b.properties.sort)[0]; if (hooks.click?.(e)) { if (!hit) pop?.remove(); return } if (hit) choose(hit.properties.id, false, e.lngLat); else if (hooks.guess?.(e)) { if (chosen) { chosen = null; paint() } } else if (!pop && hooks.alert?.(e)) ; else if (pop) pop.remove(); else if (chosen) choose(null) });
+map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines", "guess"].filter(l => map.getLayer(l)) }).length ? "pointer" : "" });
 const start = () => dress().catch(() => { $("age").textContent = "The map could not be loaded"; setTimeout(start, 15000) }); start(); dark.addEventListener("change", start);
 fetch("areas.json").then(r => r.json()).then(a => { areas = a; paint(); list() }).catch(() => {}).finally(() => known()); pad(); if (!kept.view) map.fitBounds([[-125, 34], [-106, 52]], { animate: false, padding: 10 }); age(); load();
-window.ahead = { map, choose, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, stateAt, get states() { return areas?.names ?? {} }, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
+hooks.guessing = () => !off.has("guess"); hooks.alerting = () => !off.has("alerts");
+window.ahead = { map, choose, bubble, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, stateAt, get states() { return areas?.names ?? {} }, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
 })();
