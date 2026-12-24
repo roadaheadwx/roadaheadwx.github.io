@@ -107,8 +107,8 @@ public class Main extends Activity {
         super.onDestroy();
     }
 
-    /** Back closes a window of the page, then goes back in it; during a drive and on the map it only leaves the app's screen */
+    /** Back closes a window of the page or a report's popup, then goes back in it; during a drive and on the map it only leaves the app's screen */
     @Override public void onBackPressed() {
-        page.web.evaluateJavascript("(()=>{const d=[...document.querySelectorAll('dialog[open]')].pop();if(d){d.close();return true}if(document.body.classList.contains('guiding'))return false;const b=[...document.querySelectorAll('#scroll section:not([hidden]) .back')][0];b?.click();return !!b})()", done -> { if (!"true".equals(done)) moveTaskToBack(true); });
+        page.web.evaluateJavascript("(()=>{const d=[...document.querySelectorAll('dialog[open]')].pop();if(d){d.close();return true}const p=document.querySelector('.report .maplibregl-popup-close-button');if(p){p.click();return true}if(document.body.classList.contains('guiding'))return false;const b=[...document.querySelectorAll('#scroll section:not([hidden]) .back')][0];b?.click();return !!b})()", done -> { if (!"true".equals(done)) moveTaskToBack(true); });
     }
 }
