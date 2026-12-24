@@ -103,14 +103,15 @@ const has = id => { const s = roads.SOURCES[id]; return data?.sources[id]?.keyed
 const starts = r => r.from !== null && r.from > Date.now();
 function list() {
   if (!data) return; const b = view(), here = reports.filter(r => listed(r) && touches(r, b)).sort((x, y) => roads.rank(x) - roads.rank(y) || (y.at ?? 0) - (x.at ?? 0)), on = areasIn(b);
-  $("list").replaceChildren(...here.slice(0, MANY).map(r => el("li", {}, el("button", { onclick: () => choose(r.id, true) }, el("img", { src: sign(face(r)), alt: (KIND[face(r)] ?? TYPE[face(r)])[0] }), el("span", {}, el("b", { textContent: r.file ? r.title : [r.road, r.title].filter(Boolean).join(": ") }), starts(r) ? el("span", { textContent: `Starts ${clock(r.from)}` }) : "", el("span", { textContent: r.file ? r.road : r.text }))))));
+  $("list").replaceChildren(...here.slice(0, kept.list ? MANY : 0).map(r => el("li", {}, el("button", { onclick: () => choose(r.id, true) }, el("img", { src: sign(face(r)), alt: (KIND[face(r)] ?? TYPE[face(r)])[0] }), el("span", {}, el("b", { textContent: r.file ? r.title : [r.road, r.title].filter(Boolean).join(": ") }), starts(r) ? el("span", { textContent: `Starts ${clock(r.from)}` }) : "", el("span", { textContent: r.file ? r.road : r.text }))))));
   $("gaps").replaceChildren(...gaps(on).map(([t, u]) => el("li", {}, t + " ", u ? el("a", { href: u, target: "_blank", rel: "noopener", textContent: "Official map" }) : el("button", { className: "link", textContent: "See what is missing", onclick: about }))));
-  $("more").hidden = here.length > 0 && here.length <= MANY; $("more").textContent = here.length ? `${here.length - MANY} more. Zoom in to see them.` : !on.length ? "No reports are collected for this part of the map." : "Nothing reported here.";
+  $("more").hidden = kept.list ? here.length > 0 && here.length <= MANY : on.length > 0; $("more").textContent = here.length && kept.list ? `${here.length - MANY} more. Zoom in to see them.` : !on.length ? "No reports are collected for this part of the map." : "Nothing reported here.";
 }
 let timer; const later = () => { clearTimeout(timer); timer = setTimeout(list, 120) };
 
 // ---- One report
-function show(which) { for (const id of ["all", "one", "about", "trip"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip"); $("scroll").scrollTop = 0 }
+const short = () => $("panel").classList.toggle("short", !kept.list && !$("all").hidden);   // no list: the panel is only as high as what is in it
+function show(which) { for (const id of ["all", "one", "about", "trip"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip"); short(); $("scroll").scrollTop = 0 }
 const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => { chosen = null; paint(); if (hooks.back?.()) return; choose(null) } });
 function choose(id, go) {
   chosen = id; const r = byId.get(id); if (!r) { show("all"); list(); paint(); return }
@@ -133,6 +134,7 @@ for (const [k, [name]] of Object.entries(KIND)) {   // the kinds of report: abov
   const img = () => el("img", { src: sign(k), alt: "" }), tick = el("input", { type: "checkbox" }), b = el("button", {}, img(), name), say = () => { b.setAttribute("aria-pressed", !off.has(k)); tick.checked = !off.has(k) };
   b.onclick = tick.onchange = () => { off.has(k) ? off.delete(k) : off.add(k); say(); kept.off = [...off]; keep(); paint(); list() }; say(); $("kinds").append(b); $("over").append(el("label", {}, tick, img(), name));
 }
+{ const tick = $("lists").querySelector("input"); tick.checked = !!kept.list; short(); tick.onchange = () => { kept.list = tick.checked; keep(); short(); list(); pad(); later() } }   // the list of the reports in view: off until asked for
 low(true); phone.addEventListener("change", () => { low(phone.matches); pad(); later() });
 
 // ---- The reports, asked for again every 5 minutes while the page is seen
