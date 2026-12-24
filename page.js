@@ -14,7 +14,7 @@ const KIND = {
 const sign = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${KIND[k][1]}" stroke="#fff" stroke-width="1.6"/>${KIND[k][2]}</svg>`)}`, off = new Set(kept.off ?? ["limit"]);
 const dark = matchMedia("(prefers-color-scheme:dark)"), phone = matchMedia("(max-width:760px)"), TILES = "https://tiles.openfreemap.org/styles/";
 
-let data = null, areas = null, reports = [], byId = new Map(), chosen = null, failed = false;
+const hooks = {}; let every = [], data = null, areas = null, reports = [], byId = new Map(), chosen = null, failed = false;
 const shown = r => !off.has(r.kind), listed = r => shown(r) && !(r.kind === "surface" && r.level < 2);
 
 // ---- Times
@@ -41,11 +41,11 @@ function features() {
   return [{ type: "FeatureCollection", features: lines }, { type: "FeatureCollection", features: points }];
 }
 map.on("styleimagemissing", e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }) });   // the dark style names a dot that it does not have
-let ready = false;
+const dressed = []; let ready = false;
 async function dress() {   // the layers over a style, again after each change of style
   ready = false; map.setStyle(await style(), { diff: false }); await new Promise(r => map.once("style.load", r));
   await Promise.all(Object.keys(KIND).map(k => new Promise((ok, no) => { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage(k)) map.addImage(k, i, { pixelRatio: 2 }); ok() }; i.onerror = no; i.src = sign(k) })));
-  const under = map.getStyle().layers.find(l => l.type === "symbol")?.id, night = dark.matches;
+  const all = map.getStyle().layers, road = all.findLastIndex(l => l.type !== "symbol" && /^(highway|road|bridge|tunnel|railway)/.test(l.id)), under = all.find((l, i) => i > road && l.type === "symbol")?.id, night = dark.matches;
   map.addSource("none", { type: "geojson", data: none }); map.addSource("lines", { type: "geojson", data: none }); map.addSource("points", { type: "geojson", data: none }); map.addSource("chosen", { type: "geojson", data: none });
   map.addLayer({ id: "none", type: "fill", source: "none", paint: { "fill-color": night ? "#04070a" : "#8b97a1", "fill-opacity": night ? .62 : .38 } }, under);
   map.addLayer({ id: "chosen", type: "line", source: "chosen", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": night ? "#fff" : "#111", "line-width": WIDE(9, 16) } }, under);
@@ -54,7 +54,7 @@ async function dress() {   // the layers over a style, again after each change o
     "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 1.6, 3.4], 12, ["case", ["all", ["==", ["get", "kind"], "surface"], ["<", LEVEL, 2]], 4, 8]] } }, under);
   map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
   map.addLayer({ id: "worst", type: "symbol", source: "points", filter: ["==", ["get", "kind"], "closed"], layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "icon-allow-overlap": true, "icon-ignore-placement": true } });
-  ready = true; paint();
+  for (const f of dressed) f(under, night); ready = true; paint();
 }
 function paint() {
   if (!ready) return; const [l, p] = features(); map.getSource("lines").setData(l); map.getSource("points").setData(p); if (areas) map.getSource("none").setData(areas.none);
@@ -80,8 +80,8 @@ function list() {
 let timer; const later = () => { clearTimeout(timer); timer = setTimeout(list, 120) };
 
 // ---- One report
-function show(which) { for (const id of ["all", "one", "about"]) $(id).hidden = id !== which; $("scroll").scrollTop = 0 }
-const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => choose(null) });
+function show(which) { for (const id of ["all", "one", "about", "trip"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip"); $("scroll").scrollTop = 0 }
+const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => { chosen = null; paint(); if (hooks.back?.()) return; choose(null) } });
 function choose(id, go) {
   chosen = id; const r = byId.get(id); if (!r) { show("all"); list(); paint(); return }
   const s = roads.SOURCES[r.src], part = Object.values(data.sources[r.src].parts).find(p => p.list.some(q => q.id === id)), facts = [starts(r) ? `Starts ${clock(r.from)}` : "", r.until ? `Until ${clock(r.until)}` : "", r.file ? `${s.by} list of ${ago(r.at)}` : r.at ? `Reported ${when(r.at)}, checked ${ago(part.made)}` : `Checked ${ago(part.made)}`].filter(Boolean);
@@ -106,14 +106,14 @@ low(true); phone.addEventListener("change", () => { low(phone.matches); pad(); l
 function age() { $("age").textContent = !data ? failed ? "Reports could not be loaded" : "Loading…" : failed || Date.now() - data.made > 2 * HOUR ? `Old reports: ${ago(data.made)}` : ago(data.made) }
 async function load() {
   try { const r = await fetch("roads.json", { cache: "no-cache", signal: AbortSignal.timeout(30000) }); if (!r.ok) throw Error(r.status); const d = await r.json(); if (!d.sources) throw Error("form"); data = d; failed = false } catch { failed = true }
-  if (data) { const t = Date.now(); reports = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l) && (r.until === null || r.until > t) && (r.from === null || r.from < t + SOON)); byId = new Map(reports.map(r => [r.id, r])); paint(); if (chosen && !byId.has(chosen)) choose(null); else list() }
+  if (data) { const t = Date.now(); reports = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l) && (r.until === null || r.until > t) && (r.from === null || r.from < t + SOON)); byId = new Map(reports.map(r => [r.id, r])); every = Object.entries(data.sources).filter(([id]) => roads.SOURCES[id]).flatMap(([, s]) => Object.values(s.parts).flatMap(p => p.list)).filter(r => KIND[r.kind] && (r.p || r.l)); for (const r of every) if (!byId.has(r.id)) byId.set(r.id, r); hooks.reports?.(); paint(); if (chosen && !byId.has(chosen)) choose(null); else if (!$("all").hidden) list() }
   age();
 }
 setInterval(() => { if (!document.hidden) load() }, 5 * 6e4); setInterval(age, 3e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (data?.made ?? 0) > 5 * 6e4) load() });
 map.on("moveend", () => { kept.view = [map.getCenter().toArray().map(v => +v.toFixed(4)), +map.getZoom().toFixed(2)]; keep(); later() });
-map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ["worst", "points", "lines"] }).sort((a, b) => (a.layer.id === "lines") - (b.layer.id === "lines") || a.properties.sort - b.properties.sort)[0]; if (hit) choose(hit.properties.id); else if (chosen) choose(null) });
+map.on("click", e => { if (!ready) return; const q = 10, hit = map.queryRenderedFeatures([[e.point.x - q, e.point.y - q], [e.point.x + q, e.point.y + q]], { layers: ["worst", "points", "lines"] }).sort((a, b) => (a.layer.id === "lines") - (b.layer.id === "lines") || a.properties.sort - b.properties.sort)[0]; if (hooks.click?.(e)) return; if (hit) choose(hit.properties.id); else if (chosen) choose(null) });
 map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: ["points", "lines"] }).length ? "pointer" : "" });
 const start = () => dress().catch(() => { $("age").textContent = "The map could not be loaded"; setTimeout(start, 15000) }); start(); dark.addEventListener("change", start);
 fetch("areas.json").then(r => r.json()).then(a => { areas = a; paint(); list() }).catch(() => {}); pad(); if (!kept.view) map.fitBounds([[-125, 34], [-106, 52]], { animate: false, padding: 10 }); age(); load();
-window.ahead = { map, choose, get reports() { return reports } };
+window.ahead = { map, choose, show, low, pad, sign, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
 })();

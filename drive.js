@@ -1,0 +1,91 @@
+// A drive: its route, the forecast for the time one is at each place, and the road reports on it. Nothing here touches the page. Places are [lon, lat], distances meters, times ms
+"use strict";
+(root => {
+const HOUR = 36e5, MILE = 1609.344, RAD = Math.PI / 180, SERVER = "https://valhalla1.openstreetmap.de/";
+const meters = (a, b) => { const x = (b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2 * RAD), y = b[1] - a[1]; return Math.hypot(x, y) * RAD * 6371008.8 }, bearing = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2 * RAD), b[1] - a[1]) / RAD + 360) % 360, turned = (a, b) => Math.abs((b - a + 540) % 360 - 180);
+function decode(s) { const out = []; let i = 0, y = 0, x = 0; const one = () => { let b = 0, n = 0, c; do { c = s.charCodeAt(i++) - 63; b |= (c & 31) << n; n += 5 } while (c >= 32); return b & 1 ? ~(b >> 1) : b >> 1 }; while (i < s.length) { y += one(); x += one(); out.push([x / 1e6, y / 1e6]) } return out }
+function encode(line) { let s = "", y = 0, x = 0; const put = d => { d = d < 0 ? ~(d << 1) : d << 1; while (d >= 32) { s += String.fromCharCode((32 | d & 31) + 63); d >>= 5 } s += String.fromCharCode(d + 63) }; for (const p of line) { const b = Math.round(p[1] * 1e6), a = Math.round(p[0] * 1e6); put(b - y); put(a - x); y = b; x = a } return s }
+
+// ---- The route
+/** The question for the route server. places: [{ lon, lat }, …]; avoid: places [lon, lat] on roads that must not be used */
+const question = (places, { avoid = [], others = 2, heading = null } = {}) => ({ locations: places.map((p, i) => ({ lat: p.lat, lon: p.lon, type: "break", ...(i === 0 && heading !== null ? { heading: Math.round(heading), heading_tolerance: 60 } : {}) })), costing: "auto", units: "miles", language: "en-US", ...(others && places.length === 2 ? { alternates: others } : {}), ...(avoid.length ? { exclude_polygons: avoid.slice(0, 24).map(([x, y]) => { const h = 50 / 111200, w = h / Math.cos(y * RAD); return [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h], [x - w, y - h]] }) } : {}) });
+const roadName = s => String(s).replace(/^(I|US|SR|CA|WA|ID|MT|OR|NV|UT|BC) (?=\d)/, "$1-");
+function read(trip) {   // one answer of the server
+  const shape = [], cum = [], sec = [], turns = [], ends = [];
+  for (const leg of trip.legs) {
+    const line = decode(leg.shape), base = shape.length ? shape.length - 1 : 0; line.forEach((p, i) => { if (i || !shape.length) { cum.push(shape.length ? cum.at(-1) + meters(shape.at(-1), p) : 0); shape.push(p); sec.push(0) } });
+    for (const m of leg.maneuvers) {
+      const a = base + m.begin_shape_index, b = base + m.end_shape_index, span = cum[b] - cum[a]; for (let i = a + 1; i <= b; i++) sec[i] = sec[a] + m.time * (span ? (cum[i] - cum[a]) / span : 1);
+      turns.push({ i: a, d: cum[a], type: m.type, text: m.instruction, soon: m.verbal_transition_alert_instruction ?? m.instruction, now: (m.verbal_pre_transition_instruction ?? m.instruction).replace(/(Then(?:, in [\w. -]+,)? )([A-Z])/g, (_, a, b) => a + b.toLowerCase()), after: m.verbal_post_transition_instruction ?? "", streets: (m.street_names ?? []).map(roadName), exit: m.sign?.exit_number_elements?.[0]?.text ?? "", to: (m.sign?.exit_toward_elements ?? []).slice(0, 2).map(e => e.text).join(", ") });
+    }
+    ends.push(cum.at(-1));
+  }
+  const by = new Map(); turns.forEach((t, k) => { const n = t.streets[0]?.replace(/ (North|South|East|West)$/, ""), l = (turns[k + 1]?.d ?? cum.at(-1)) - t.d; if (n) by.set(n, (by.get(n) ?? 0) + l) }); const main = [...by].sort((a, b) => b[1] - a[1]).filter(([, l], i) => i === 0 || l > cum.at(-1) * .08).slice(0, 3), order = turns.map(t => t.streets[0]?.replace(/ (North|South|East|West)$/, ""));
+  return { shape, cum, sec, turns, ends, length: cum.at(-1), time: sec.at(-1), title: main.map(m => m[0]).sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(", ") || "Local roads" };
+}
+const readAll = a => [a.trip, ...(a.alternates ?? []).map(b => b.trip)].map(read);
+const seek = (list, v) => { let a = 0, b = list.length - 1; while (b - a > 1) { const m = a + b >> 1; list[m] <= v ? a = m : b = m } return a };
+function spot(r, d) { const i = seek(r.cum, d), n = r.cum[i + 1] - r.cum[i], f = n ? Math.min(1, Math.max(0, (d - r.cum[i]) / n)) : 0, a = r.shape[i], b = r.shape[i + 1]; return { i, lon: a[0] + f * (b[0] - a[0]), lat: a[1] + f * (b[1] - a[1]), sec: r.sec[i] + f * (r.sec[i + 1] - r.sec[i]), way: bearing(a, b) } }
+const part = (r, a, b) => { const s = spot(r, a), e = spot(r, b); return [[s.lon, s.lat], ...r.shape.slice(s.i + 1, e.i + 1), [e.lon, e.lat]] };
+
+// ---- The plan: when one is where. stays: minutes at each stop between start and end
+function plan(r, start, stays = []) { const stops = r.ends.slice(0, -1).map((d, i) => ({ d, stay: (stays[i] ?? 0) * 6e4 })); return { start, stops, end: start + r.time * 1000 + stops.reduce((s, q) => s + q.stay, 0) } }
+const timeAt = (r, p, d) => p.start + spot(r, d).sec * 1000 + p.stops.reduce((s, q) => s + (d > q.d + 1 ? q.stay : 0), 0);
+function placeAt(r, p, t) { let left = t - p.start; if (left <= 0) return 0; for (const q of p.stops) { const at = spot(r, q.d).sec * 1000; if (left <= at) break; if (left <= at + q.stay) return q.d; left -= q.stay } const i = seek(r.sec, left / 1000), n = r.sec[i + 1] - r.sec[i]; return Math.min(r.length, r.cum[i] + (n ? Math.min(1, (left / 1000 - r.sec[i]) / n) : 0) * (r.cum[i + 1] - r.cum[i])) }
+
+// ---- The forecast: some places on the way, more where the road climbs, then what it is like when one is there
+/** Heights every so often: the question, and the list for trip.places */
+const heightGap = r => Math.max(400, r.length / 900); const heightList = r => { const g = heightGap(r), out = []; for (let d = 0; d < r.length; d += g) out.push(d); out.push(r.length); return out.map(d => { const s = spot(r, d); return { lat: s.lat, lon: s.lon, d, h: null } }) };
+const heightAsk = list => ({ shape: list.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5) })) });
+const heights = (list, answer) => list.map((p, i) => ({ ...p, h: Number.isFinite(answer?.height?.[i]) ? answer.height[i] : null }));
+const forecastAt = places => root.forecast.along(places).replace("hourly=", "hourly=visibility%2C");
+function readForecast(answer, places, now) { const list = Array.isArray(answer) ? answer : [answer]; return places.map((p, i) => { const a = list[i], s = root.forecast.readSpot(a, now), v = a.hourly.visibility_best_match ?? a.hourly.visibility, see = new Map(a.hourly.time.map((t, k) => [t * 1000, v?.[k] ?? null])); s.hours.forEach(h => h.vis = see.get(h.t) ?? null); return { ...p, hours: s.hours } }) }
+const nearest = (all, d) => all.reduce((a, b) => Math.abs(b.d - d) < Math.abs(a.d - d) ? b : a);
+function weather(all, d, t) {
+  const w = root.trip.weather(all, d, t); if (!w) return null; const p = nearest(all, d), n = Math.round((Math.ceil(t / HOUR) * HOUR - p.hours[0].t) / HOUR); let wet = 0; for (let k = 0; k < 6; k++) wet += p.hours[n - k]?.water ?? 0;
+  return { ...w, vis: p.hours[Math.max(0, Math.min(p.hours.length - 1, Math.round((t - p.hours[0].t) / HOUR)))].vis, wet, gust: w.gust === null ? null : w.gust * 1.15078, wind: w.wind === null ? null : w.wind * 1.15078 };   // knots to miles per hour
+}
+/** What makes driving harder: [kind, level 1 to 3, words] */
+function dangers(w) {
+  const out = [], inch = w.snow / 2.54; if (w.kind === 3 && w.water >= .05) out.push(["ice", 3, "Freezing rain"]); else if (w.temp !== null && w.temp <= 34 && w.wet >= .3 && !(w.kind === 2 && inch >= .02)) out.push(["ice", w.temp <= 31 ? 2 : 1, "Ice possible"]);
+  if (w.kind !== 3 && inch >= .02) out.push(["snow", inch >= .75 ? 3 : inch >= .2 ? 2 : 1, w.kind === 1 ? "Rain and snow" : inch >= .75 ? "Heavy snow" : inch >= .2 ? "Snow" : "Light snow"]); else if (w.kind === 0 && w.water >= 4) out.push(["rain", w.water >= 8 ? 2 : 1, w.water >= 8 ? "Very heavy rain" : "Heavy rain"]);
+  if (w.gust !== null && w.gust >= 40) out.push(["wind", w.gust >= 70 ? 3 : w.gust >= 55 ? 2 : 1, `Gusts to ${Math.round(w.gust / 5) * 5} mph`]); if (w.vis !== null && w.vis < 1200 && !out.some(o => o[0] === "snow")) out.push(["fog", w.vis < 300 ? 2 : 1, w.vis < 300 ? "Dense fog" : "Fog"]);
+  if (w.code >= 95 || w.storm >= 40) out.push(["storm", w.storm >= 60 || w.code >= 96 ? 2 : 1, "Thunderstorms"]); return out;
+}
+/** Every few minutes of the drive: { t, d, w, bad }; w is null where the forecast ends */
+function steps(r, p, all) { const n = Math.min(240, Math.max(12, Math.ceil((p.end - p.start) / 3e5))), out = []; for (let i = 0; i <= n; i++) { const t = p.start + (p.end - p.start) * i / n, d = placeAt(r, p, t), w = weather(all, d, t); out.push({ t, d, w, bad: w ? dangers(w) : [] }) } return out }
+function spells(list, r) {   // the same danger without a longer break is one
+  const open = new Map(), out = [], gap = Math.max(12 * 6e4, 2.5 * (list[1]?.t - list[0]?.t || 0)); for (const s of list) for (const [kind, level, words] of s.bad) { let q = open.get(kind); if (q && s.t - q.to > gap) q = null; if (!q) { q = { kind, level, words, from: s.t, to: s.t, a: s.d, b: s.d }; open.set(kind, q); out.push(q) } q.to = s.t; q.b = s.d; if (level > q.level || kind === "wind" && parseInt(words.slice(9)) > parseInt(q.words.slice(9))) { q.level = Math.max(level, q.level); q.words = words } }
+  const half = (list[1]?.t - list[0]?.t || 0) / 2; for (const q of out) if (q.from === q.to) { q.from -= half; q.to += half; const d = 800; q.a = Math.max(0, q.a - d); q.b = Math.min(r.length, q.b + d) } return out.sort((a, b) => a.from - b.from);
+}
+
+// ---- Road reports on the route
+const NUMBER = /^(?:I|US|SR|SH|MT|S|CA|ID|WA|BC|HWY|HIGHWAY|INTERSTATE|TRANS-CANADA HIGHWAY)?[- ]?0*(\d+[A-Z]{0,2})\b/i, number = s => NUMBER.exec(String(s ?? "").trim())?.[1]?.toUpperCase() ?? null, plainName = s => String(s ?? "").toLowerCase().replace(/\b(north|south|east|west|n|s|e|w|street|st|road|rd|avenue|ave|drive|dr|highway|hwy|boulevard|blvd|lane|ln)\b\.?/g, "").replace(/[^a-z0-9]/g, "");
+function index(r) {   // the route in squares of about a kilometer, to find what is near
+  const grid = new Map(), put = (x, y, i) => { const k = x + "/" + y, l = grid.get(k); l ? l.at(-1) !== i && l.push(i) : grid.set(k, [i]) }; for (let i = 0; i < r.shape.length - 1; i++) { const a = r.shape[i], b = r.shape[i + 1], n = Math.ceil(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) * 100) + 1; for (let k = 0; k <= n; k++) put(Math.floor((a[0] + (b[0] - a[0]) * k / n) * 100), Math.floor((a[1] + (b[1] - a[1]) * k / n) * 100), i) }
+  return (p, most) => { let best = null; const x = Math.floor(p[0] * 100), y = Math.floor(p[1] * 100), c = Math.cos(p[1] * RAD); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const i of grid.get(x + u + "/" + (y + v)) ?? []) { const a = r.shape[i], b = r.shape[i + 1], ux = (b[0] - a[0]) * c, uy = b[1] - a[1], px = (p[0] - a[0]) * c, py = p[1] - a[1], n = ux * ux + uy * uy, f = n ? Math.min(1, Math.max(0, (px * ux + py * uy) / n)) : 0, off = Math.hypot(px - f * ux, py - f * uy) * RAD * 6371008.8; if (off <= most && (!best || off < best.off)) best = { i, off, d: r.cum[i] + f * (r.cum[i + 1] - r.cum[i]) } } return best };
+}
+const FACES = { northbound: 0, eastbound: 90, southbound: 180, westbound: 270 };
+function streetsAt(r, d) { const out = []; for (let k = 0; k < r.turns.length; k++) { const t = r.turns[k], end = r.turns[k + 1]?.d ?? r.length; if (end >= d - 400 && t.d <= d + 400) out.push(...t.streets) } return out }
+/** [{ r: the report, a, b: from where to where on the route }]. A report beside the route counts only if it is of the same road */
+function onRoute(r, reports, near = index(r)) {
+  const out = []; for (const q of reports) {
+    let a, b, most; if (q.l) { let on = 0, all = 0, last = null; a = Infinity; b = -1; for (const line of q.l) for (let i = 1; i < line.length; i++) { const n = Math.max(1, Math.ceil(meters(line[i - 1], line[i]) / 150)), len = meters(line[i - 1], line[i]) / n; for (let k = 0; k <= n; k++) { const f = k / n, h = near([line[i - 1][0] + f * (line[i][0] - line[i - 1][0]), line[i - 1][1] + f * (line[i][1] - line[i - 1][1])], 110); all += k ? len : 0; if (h) { on += k ? len : 0; a = Math.min(a, h.d); b = Math.max(b, h.d) } } } if (b < 0 || b - a < Math.min(350, all * .5) || on < Math.min(500, all * .5)) continue; most = 110 }   // a road that only crosses is not on it
+    else { const h = near(q.p, 350); if (!h) continue; a = b = h.d; most = h.off }
+    const names = streetsAt(r, (a + b) / 2), num = q.file ? null : number(q.road); if (num) { if (!names.some(n => number(n) === num) && !(most <= 30 && !names.length)) continue } else if (q.p) { const name = plainName(q.road); if (!(name && names.some(n => plainName(n) === name)) && most > 25) continue }
+    const face = /\b(north|east|south|west)bound\b/i.exec(q.text)?.[0].toLowerCase(), both = /both directions/i.test(q.text) || (q.text.match(/\b(north|east|south|west)bound\b/gi) ?? []).length > 1; if (face && !both && q.p) { const e = Math.min(r.length, a + 1500), s = Math.max(0, a - 1500), x = spot(r, s), y = spot(r, e); if (turned(bearing([x.lon, x.lat], [y.lon, y.lat]), FACES[face]) > 125) continue }   // of the other side of the road
+    out.push({ r: q, a, b });
+  } return out.sort((x, y) => x.a - y.a);
+}
+/** Whether a report counts when one passes: "yes", "now" (it is so now, but the drive is later), or "no" */
+function counts(m, r, p, now = Date.now()) { const t = timeAt(r, p, m.a), u = timeAt(r, p, m.b); if (m.r.from !== null && u < m.r.from || m.r.until !== null && t >= m.r.until) return "no"; return m.r.until !== null || t - now < 3 * HOUR ? "yes" : "now" }
+const blocks = m => m.r.kind === "closed"; const avoidAt = (r, m) => (m.b - m.a > 1500 ? [.2, .5, .8].map(f => m.a + f * (m.b - m.a)) : [(m.a + m.b) / 2]).map(d => { const s = spot(r, d); return [s.lon, s.lat] });
+
+// ---- Weather warnings at some places: which count for the time one is there
+function warningsOn(list, r, p) { return list.flatMap(w => { const on = w.at.filter(d => { const t = timeAt(r, p, d); return (w.from === null || t >= w.from) && (w.until === null || t <= w.until) }); return on.length ? [{ ...w, a: Math.min(...on), b: Math.max(...on) }] : [] }) }
+
+/** How hard the weather makes a start at each time: { start, end, level: the worst, minutes: in level 2 or worse, score }. null: the forecast ends before the arrival */
+function starts(r, stays, all, times) { return times.map(t => { const p = plan(r, t, stays), s = steps(r, p, all); if (!s.at(-1).w || !s[0].w) return null; const each = (p.end - p.start) / (s.length - 1) / 6e4; let score = 0, level = 0, minutes = 0, words = ""; for (const q of s) { const top = q.bad.reduce((m, b) => b[1] > m[1] ? b : m, ["", 0, ""]); if (top[1] > level) { level = top[1]; words = top[2] } score += [0, 1, 5, 20][top[1]] * each; if (top[1] >= 2) minutes += each } return { start: t, end: p.end, level, minutes: Math.round(minutes), score, words } }) }
+
+root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, weather, dangers, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, starts, number, roadName, seek };
+})(globalThis);

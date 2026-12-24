@@ -1,0 +1,12 @@
+// Lets the page open without a connection. The page's own files and the reports: the network first, the kept copy if it does not answer. Kept map tiles are used wherever they are
+"use strict";
+const APP = "app-1", MAP = "kept-map", TILES = "https://tiles.openfreemap.org/", FILES = ["./", "index.html", "drive.css", "roads.js", "forecast.js", "trip.js", "drive.js", "nav.js", "back.js", "page.js", "kept.js", "planner.js", "guide.js", "areas.json", "towns.json", "icon.svg", "manifest.json", "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js", "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"];
+addEventListener("install", e => e.waitUntil(caches.open(APP).then(c => Promise.all([...FILES, "roads.json"].map(f => c.add(new Request(f, { cache: "no-cache" })).catch(() => {})))).then(() => skipWaiting())));
+addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => /^app-/.test(n) && n !== APP).map(n => caches.delete(n)))).then(() => clients.claim())));
+const tile = url => /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+\/\d+\/\d+)\.pbf/.exec(url)?.[1], keyOf = url => { const t = tile(url); return t ? TILES + "kept/" + t : url.split("?")[0] };
+async function first(request, name, key, wait) { const c = await caches.open(name), old = () => c.match(key, { ignoreSearch: true, ignoreVary: true }); try { const r = await fetch(request, { signal: AbortSignal.timeout(wait) }); if (r.ok) { const copy = r.clone(); if (name === APP) c.put(key, copy); return r } return await old() ?? r } catch (e) { const r = await old(); if (r) return r; throw e } }
+addEventListener("fetch", e => {
+  const u = e.request.url; if (e.request.method !== "GET") return;
+  if (u.startsWith(TILES)) { if (tile(u) || /\/(fonts|sprites)\//.test(u)) e.respondWith(caches.open(MAP).then(c => c.match(keyOf(u))).then(r => r ?? fetch(e.request))); else e.respondWith(first(e.request, MAP, keyOf(u), 6000)); return }
+  if (u.startsWith(registration.scope) || u.startsWith("https://cdn.jsdelivr.net/npm/maplibre-gl@")) e.respondWith(first(e.request, APP, u.split("?")[0], 6000));
+});
