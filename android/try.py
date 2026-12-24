@@ -2,6 +2,10 @@
 import json, pathlib, re, subprocess, sys, time, urllib.request
 import websocket
 
+def failed(kind, e, where):
+    sys.__excepthook__(kind, e, where); print("CRASH", adb("logcat", "-d", "-b", "crash")[:3000])
+sys.excepthook = failed
+
 APP = "io.github.roadaheadwx.roadahead"
 out = pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 def adb(*a, raw=False):
