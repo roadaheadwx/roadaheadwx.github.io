@@ -61,7 +61,7 @@ public class CarTrial extends Activity {
         if (p == null) return;
         Log.i("CarTrial", "pressed " + p);
         Screen top = car.getCarService(ScreenManager.class).getTop();
-        if (p.equals("leave")) { session.moveToState(Lifecycle.State.DESTROYED); car.getLifecycleOwner().getRegistry().setCurrentState(Lifecycle.State.DESTROYED); on = null; finish(); return; }
+        if (p.equals("leave")) { car.getLifecycleOwner().getRegistry().setCurrentState(Lifecycle.State.DESTROYED); on = null; finish(); return; }
         if (p.equals("dark")) { map.onSurfaceDestroyed(new SurfaceContainer(null, 0, 0, 0)); return; }
         if (p.equals("back")) { car.getCarService(ScreenManager.class).pop(); return; }
         if (p.equals("find")) { car.getCarService(ScreenManager.class).push(new CarScreens.Find(car, CarMap.on)); CarMap.on.run("window.car?.search(" + org.json.JSONObject.quote(i.getStringExtra("text")) + ")"); return; }
