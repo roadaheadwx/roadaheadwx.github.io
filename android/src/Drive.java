@@ -35,7 +35,7 @@ public class Drive extends Service implements LocationListener {
     private AudioFocusRequest focus;
     private PowerManager.WakeLock awake;
     private String title = "Navigation is on", text = "", shown = "";
-    private int count;
+    private int count, warned;
 
     @Override public IBinder onBind(Intent none) { return null; }
 
@@ -43,6 +43,7 @@ public class Drive extends Service implements LocationListener {
         super.onCreate();
         on = this;
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("drive", "Navigation", NotificationManager.IMPORTANCE_LOW));
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("ahead", "Hazards ahead", NotificationManager.IMPORTANCE_HIGH));
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RoadAhead:drive");
         awake.setReferenceCounted(false);
         AudioAttributes how = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
@@ -102,10 +103,20 @@ public class Drive extends Service implements LocationListener {
         d.getSystemService(NotificationManager.class).notify(NOTE, d.make());
     }
 
+    /** What is ahead: one notification each, gone by itself after half an hour */
+    static void warn(String title, String text) {
+        Drive d = on;
+        if (d == null) return;
+        d.getSystemService(NotificationManager.class).notify(100 + (d.warned = (d.warned + 1) % 8), new Notification.Builder(d, "ahead").setSmallIcon(R.drawable.note).setContentTitle(title).setContentText(text)
+            .setCategory(Notification.CATEGORY_NAVIGATION).setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).setTimeoutAfter(30 * 60 * 1000L).setContentIntent(d.open()).build());
+    }
+
+    private PendingIntent open() { return PendingIntent.getActivity(this, 0, new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE); }
+
     private Notification make() {
         Notification.Builder b = new Notification.Builder(this, "drive").setSmallIcon(R.drawable.note).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setCategory(Notification.CATEGORY_NAVIGATION).setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE));
+            .setContentIntent(open());
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
     }
@@ -115,6 +126,7 @@ public class Drive extends Service implements LocationListener {
 
     @Override public void onDestroy() {
         on = null;
+        for (int i = 100; i < 108; i++) getSystemService(NotificationManager.class).cancel(i);
         getSystemService(LocationManager.class).removeUpdates(this);
         if (voice != null) voice.shutdown();
         getSystemService(AudioManager.class).abandonAudioFocusRequest(focus);

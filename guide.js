@@ -9,6 +9,17 @@ let s = null;   // the drive that is on
 
 // ---- The voice
 const voice = { on: ahead.kept.voice !== false, busy: 0 };
+/** A notification of what is ahead, for who chose it: from the app also with the screen off, from the website while the page is open */
+function tell(title, text) {
+  if (!ahead.kept.notify) return; if (s?.simulated) title = `Simulation: ${title}`; if (APP?.warn) { APP.warn(title, text); return } if (!window.Notification || Notification.permission !== "granted") return;
+  navigator.serviceWorker?.ready.then(w => w.showNotification(title, { body: text, icon: "icon.svg", tag: title + text, requireInteraction: false })).catch(() => {});
+}
+/** The option for it, or nothing where notifications do not exist */
+function notices() {
+  if (APP ? !APP.warn : !window.Notification || !navigator.serviceWorker) return []; const on = document.createElement("input"), label = document.createElement("label"); on.type = "checkbox"; on.checked = !!ahead.kept.notify && (!!APP || Notification.permission === "granted"); label.className = "notify"; label.append(on, "Notify me of hazards ahead"); const put = v => { ahead.kept.notify = v; ahead.keep(); on.checked = v };
+  on.onchange = async () => { if (!on.checked) return put(false); if (APP) { put(true); APP.askNotes(); return } const ok = await Notification.requestPermission() === "granted"; put(ok); if (!ok) toast("This browser blocks notifications from Road Ahead.") }; return [label];
+}
+window.roadAheadNotes = ok => { if (ok) return; ahead.kept.notify = false; ahead.keep(); document.querySelectorAll(".notify input").forEach(i => i.checked = false); toast("Notifications are turned off for Road Ahead in Android's settings.") };
 function say(list, slow = false) { if (!voice.on || !list.length) return; const text = list.map(q => q.text).join(" "), urgent = list.some(q => q.kind === "turn"); if (APP?.say) { APP.say(text, urgent); return } if (!window.speechSynthesis) return; if (slow && speechSynthesis.speaking) return; if (urgent && !slow) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 1.02; speechSynthesis.speak(u) }
 
 // ---- Start and end
@@ -31,7 +42,7 @@ function fix(f) {
   if (!s) return; s.last = f; s.heard = Date.now(); const o = s.f.feed(f); after(o); if (!s) return; if (s.f.state.off) lost(o.left); paint(); follow(f);
 }
 function after(o) {
-  if (!s) return; const st = s.f.state; if (!st.off) { const due = D.timeAt(s.r, s.plan, st.d); s.shift = now() - due; const e = d => (D.timeAt(s.r, s.plan, d) - due) / 6e4, more = st.turn && st.left < 500 ? [] : nav.ahead(s.items, st.d, e, s.said); say([...o.say, ...more], s.faster > 3) }
+  if (!s) return; const st = s.f.state; if (!st.off) { const due = D.timeAt(s.r, s.plan, st.d); s.shift = now() - due; const e = d => (D.timeAt(s.r, s.plan, d) - due) / 6e4, more = st.turn && st.left < 500 ? [] : nav.ahead(s.items, st.d, e, s.said); say([...o.say, ...more.filter(q => !q.item.quiet)], s.faster > 3); for (const q of more) if (!s.said.has("shut" + q.item.id)) tell(q.item.title, [q.item.road, q.when].filter(Boolean).join(", ")) }
   if (o.arrived === "stop") { if (!s.stops[0]?.via) { s.stops.shift(); say([{ kind: "turn", text: "You have reached your stop." }]) } } while (s.stops.length > 1 && s.stops[0].via && s.f.state.d > s.r.ends.at(-s.stops.length)) s.stops.shift();   // a place that is only passed
   if (o.arrived === "end") { if (!o.say.length) say([{ kind: "turn", text: "You have arrived." }]); setTimeout(() => { if (!s || s.f.state.done) APP?.stop?.() }, 6000) }
 }
@@ -40,8 +51,8 @@ function second() { if (!s) return; if (!s.simulated && s.last && Date.now() - s
 // ---- What is ahead, by the real progress
 function known() {
   s.checked = Date.now(); const p = { ...s.plan, start: s.plan.start + s.shift, stops: s.plan.stops }, d = s.f.state.d, all = planner.onWay(s.r, { ...p, end: p.end + s.shift }).filter(q => q.kind !== "stop" && q.b > d);
-  s.way = all; s.items = all.filter(q => q.level >= 2 || q.kind === "ice" || q.kind === "chains").map(q => ({ id: q.r?.id ?? q.warning?.title ?? q.kind + Math.round(q.a / 30000), a: q.a, words: q.r ? `${q.text ? q.text.replace(/^SR-/, "State Route ").replace(/^I-/, "Interstate ") + ", " : ""}${q.title.replace(/R-(\d)/, "R $1").toLowerCase()}` : q.title }));
-  const c = all.find(q => q.kind === "closed" && !q.later && q.a > d + 300 && !s.dismissed.has(q.r.id)); if (c && s.closure?.r.id !== c.r.id) { s.closure = c; if (!s.said.has("shut" + c.r.id)) { s.said.add("shut" + c.r.id).add(c.r.id); say([{ kind: "ahead", text: `Road closed ahead, in ${nav.spoken(c.a - d)}.` }]) } } else if (!c) s.closure = null; notes();
+  s.way = all; s.items = all.filter(q => q.level >= 2 || q.kind === "ice" || q.kind === "chains" || q.kind === "surface").map(q => ({ quiet: q.level < 2 && q.kind === "surface", title: q.title, road: [q.r && q.text, q.guess && "estimated from the weather"].filter(Boolean).join(", "), id: q.r?.id ?? q.warning?.title ?? q.kind + Math.round(q.a / 30000), a: q.a, words: q.r ? `${q.text ? q.text.replace(/^SR-/, "State Route ").replace(/^I-/, "Interstate ") + ", " : ""}${q.title.replace(/R-(\d)/, "R $1").toLowerCase()}` : q.title }));
+  const c = all.find(q => q.kind === "closed" && !q.later && q.a > d + 300 && !s.dismissed.has(q.r.id)); if (c && s.closure?.r.id !== c.r.id) { s.closure = c; if (!s.said.has("shut" + c.r.id)) { s.said.add("shut" + c.r.id).add(c.r.id); say([{ kind: "ahead", text: `Road closed ahead, in ${nav.spoken(c.a - d)}.` }]); tell("Road closed ahead", `${c.text ? c.text + ", " : ""}in ${nav.shown(c.a - d)}`) } } else if (!c) s.closure = null; notes();
 }
 async function fresh() { s.lastWeather = Date.now(); const mine = s; await planner.weather(s.r); if (s === mine) known() }
 document.addEventListener("units", () => { if (s) { s.turnShown = -1; paint(); notes() } });
@@ -93,5 +104,5 @@ let shownAt = 0; function follow(f, guess = false) {
   map.easeTo({ center: [on.lon, on.lat], zoom, bearing: on.way ?? 0, pitch: 50, offset: [0, innerHeight * .2], duration: Date.now() - shownAt > 3000 || fast ? 0 : 1000, easing: x => x, essential: true }); shownAt = Date.now();
 }
 for (const k of ["dragstart", "wheel", "touchstart"]) map.on(k, q => { if (s && q.originalEvent && (k !== "touchstart" || q.originalEvent.touches?.length > 1)) { s.free = true; e.center.hidden = false } });
-window.guide = { start, stop, get on() { return s }, fix };
+window.guide = { start, stop, notices, tell, get on() { return s }, fix };
 })();

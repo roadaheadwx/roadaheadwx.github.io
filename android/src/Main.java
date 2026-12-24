@@ -62,7 +62,7 @@ public class Main extends Activity {
         "filter.ritis.org",
         "smartworkzones.njit.edu",
         "api.dx.ne-compass.com"));
-    static final int PLACE = 1, DRIVE = 2;
+    static final int PLACE = 1, DRIVE = 2, NOTES = 3;
     WebView page;
     boolean driving;
     GeolocationPermissions.Callback asking;
@@ -148,6 +148,13 @@ public class Main extends Activity {
         catch (RuntimeException no) { say("Android did not allow navigation to start."); }
     }
 
+    /** Asks to show notifications, or tells the page that they are turned off */
+    void notes() {
+        boolean on = getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+        if (!on && Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTES);
+        else run("window.roadAheadNotes?.(" + on + ")");
+    }
+
     void rest() {
         driving = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -157,7 +164,8 @@ public class Main extends Activity {
     void say(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
     @Override public void onRequestPermissionsResult(int what, String[] names, int[] given) {
-        if (what == DRIVE) { if (allowed()) drive(); else say("Navigation needs your precise location."); }
+        if (what == NOTES) run("window.roadAheadNotes?.(" + (given.length > 0 && given[0] == PackageManager.PERMISSION_GRANTED) + ")");
+        else if (what == DRIVE) { if (allowed()) drive(); else say("Navigation needs your precise location."); }
         else if (what == PLACE && asking != null) { asking.invoke(HOME, allowed() || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED, false); asking = null; }
     }
 
@@ -207,6 +215,8 @@ public class Main extends Activity {
         @JavascriptInterface public void start() { runOnUiThread(Main.this::drive); }
         @JavascriptInterface public void stop() { runOnUiThread(Main.this::rest); }
         @JavascriptInterface public void say(String text, boolean urgent) { Drive.speak(text, urgent); }
+        @JavascriptInterface public void warn(String title, String text) { Drive.warn(title, text); }
+        @JavascriptInterface public void askNotes() { runOnUiThread(Main.this::notes); }
         @JavascriptInterface public void note(String far, String text) { Drive.note(far, text); }
     }
 }
