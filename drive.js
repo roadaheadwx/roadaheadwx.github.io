@@ -56,6 +56,7 @@ function estimate(past, d, t) {
   if (!past?.length) return null; const p = nearest(past, d), n = Math.round((t - p.t) / HOUR); if (n < 24 || !Number.isFinite(p.temp[n])) return null; const last = (l, c) => l.slice(Math.max(0, n - c + 1), n + 1).filter(Number.isFinite), sum = l => l.reduce((a, b) => a + b, 0), now = p.temp[n], rain = sum(last(p.water, 24)) / 25.4;
   if (Math.max(...last(p.temp, 24)) <= 32 && (sum(last(p.snow, 72)) / 2.54 >= .6 || (p.deep[n] ?? 0) * 39.4 >= 1) || rain >= .03 && now <= 33 || sum(last(p.snow, 24)) / 2.54 >= .2 && now <= 35) return "Snow or ice"; return sum(last(p.water, 3)) >= .2 ? "Wet" : "";
 }
+const gapOf = r => r.length / Math.min(14, Math.max(4, Math.round(r.length / 4e4)));   // meters between the places asked for warnings
 const nearest = (all, d) => all.reduce((a, b) => Math.abs(b.d - d) < Math.abs(a.d - d) ? b : a);
 function weather(all, d, t) {
   const w = root.trip.weather(all, d, t); if (!w) return null; const p = nearest(all, d), n = Math.round((Math.ceil(t / HOUR) * HOUR - p.hours[0].t) / HOUR); let wet = 0; for (let k = 0; k < 6; k++) wet += p.hours[n - k]?.water ?? 0;
@@ -100,10 +101,12 @@ function counts(m, r, p, now = Date.now()) { const t = timeAt(r, p, m.a), u = ti
 const blocks = m => m.r.kind === "closed"; const avoidAt = (r, m) => (m.b - m.a > 1500 ? [.2, .5, .8].map(f => m.a + f * (m.b - m.a)) : [(m.a + m.b) / 2]).map(d => { const s = spot(r, d); return [s.lon, s.lat] });
 
 // ---- Weather warnings at some places: which count for the time one is there
+/** Is the car inside the area of a warning while it is in effect? Asked was every so many meters: each place speaks for the way around it */
+const warnedAt = (w, d, t, gap) => (w.from === null || t >= w.from) && (w.until === null || t <= w.until) && w.at.some(a => Math.abs(a - d) <= gap / 2 + 1);
 function warningsOn(list, r, p) { return list.flatMap(w => { const on = w.at.filter(d => { const t = timeAt(r, p, d); return (w.from === null || t >= w.from) && (w.until === null || t <= w.until) }); return on.length ? [{ ...w, a: Math.min(...on), b: Math.max(...on) }] : [] }) }
 
 /** How hard the weather makes a start at each time: { start, end, level: the worst, minutes: in level 2 or worse, score }. null: the forecast ends before the arrival */
 function starts(r, stays, all, times) { return times.map(t => { const p = plan(r, t, stays), s = steps(r, p, all); if (!s.at(-1).w || !s[0].w) return null; const each = (p.end - p.start) / (s.length - 1) / 6e4; let score = 0, level = 0, minutes = 0, words = ""; for (const q of s) { const top = q.bad.reduce((m, b) => b[1] > m[1] ? b : m, ["", 0, ""]); if (top[1] > level) { level = top[1]; words = top[2] } score += [0, 1, 5, 20][top[1]] * each; if (top[1] >= 2) minutes += each } return { start: t, end: p.end, level, minutes: Math.round(minutes), score, words } }) }
 
-root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, starts, number, roadName, seek };
+root.drive = { HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
 })(globalThis);
