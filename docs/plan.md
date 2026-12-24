@@ -102,7 +102,7 @@ Stage 3 is the largest by far, and the only one where a mistake reaches a person
 - `roads.js` reads each source into one form; `collect.js` asks all of them (about 3 seconds) and writes `roads.json`; `index.html` and `page.js` show it. To try it: `node collect.js roads.json`, then serve the folder.
 - `.github/workflows/site.yml` collects and publishes, asked for every 20 minutes. Not run yet.
 - A source that fails keeps its last reports for a day and is then named as missing. A Montana conditions file without any road counts as failed.
-- Map: MapLibre with OpenFreeMap, light and dark. Gray: areas without reports.
+- Map: MapLibre with OpenFreeMap, light and dark. States without reports are not marked on the map: a route through one says so, and estimates snow and ice from the weather (`guess` in planner.js, `estimate` in drive.js).
 
 Found in the data:
 - DriveBC's start and end times are UTC without saying so.
@@ -163,3 +163,8 @@ Limits known:
 - GitHub organization, made by the user, as for the others.
 - Keys, signed up for by the user: see `keys.md`.
 - Whether to pay for a route server, and how much, before stage 3 is public.
+
+## Stretches, state maps
+
+- `stretch.js` and `miles.json` (only for the collector) turn two ends or two mileposts in California and Washington into the line of the road; the app copies those lines from the website's file. Without two ends a report stays a symbol.
+- Maps by state (not built): sampled on 2026-12-24, Washington has about 230 MB up to zoom 14 and 95 MB up to zoom 13 without buildings and shops, Idaho 110 and 47 MB. OpenFreeMap allows 50 MB a download, so they need their own files. GitHub releases answer without CORS: the app for Android can read them, the website cannot.
