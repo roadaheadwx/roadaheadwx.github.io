@@ -94,7 +94,7 @@ function coJoin(parts) {
 }
 
 // ---- What is asked with a key: like parts in roads.js. join: what is done when all parts are there
-const lock = (id, key, parts, join) => { SOURCES[id].locked = keys => keys.has(key) ? parts : null; SOURCES[id].join = join };
+const lock = (id, key, parts, join) => { if (!SOURCES[id]) return; SOURCES[id].locked = keys => keys.has(key) ? parts : null; SOURCES[id].join = join };
 const OR = "https://api.odot.state.or.us/", CO = "https://data.cotrip.org/api/v1/";
 lock("UT", "UTAH", site("UT", "UTAH", "www.udottraffic.utah.gov", "roadconditions", ["RoadCondition", "", "WeatherCondition"]));
 lock("ID", "IDAHO", site("ID", "IDAHO", "511.idaho.gov", "winterroads", ["Overall Status", "Special Conditions", "Weather Conditions"]));

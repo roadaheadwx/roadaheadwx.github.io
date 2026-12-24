@@ -1,6 +1,6 @@
 # Road Ahead: plan
 
-Draft of December 23, 2026. Stages 1 to 3 and the parts of stage 4 that need no keys are built, and nothing is published. "Road Ahead" is a working name.
+Draft of December 23, 2026. Stages 1 to 4 are built. Montana and Alaska are held back until they give a written permission (HELD in roads.js), although the text below names them. "Road Ahead" is a working name.
 
 ## Decisions by the user
 
