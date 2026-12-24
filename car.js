@@ -10,14 +10,15 @@ function routes() {
     const now = t.routes.map(r => ({ title: `${P.lasts(r.time)}, ${P.miles(r.length)} ${units.mi}`, text: r.title || "Route", more: P.hardest(r) })), s = JSON.stringify(now); if (s !== sent) tell("routes", sent = s); if (t.routes.every(r => r.all || r.failed) && ahead.data && Date.now() - since > 15000 || Date.now() - since > 90000) clearInterval(watch) }; watch = setInterval(look, 500);
 }
 window.car = {
-  pad: null, list,
+  pad: null, scale: 1, list,
   async search(text) { const me = ++asked, found = await P.search(text).catch(() => []); if (me === asked) tell("found", found.slice(0, 6)) },
   go(p) { P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
   async saved(id) { const d = await keeping.get(id); if (!d) { tell("problem", "This drive is no longer there."); return } P.open(d); routes() },
   start(i) { clearInterval(watch); const t = P.drive; if (!t.routes[i]) return; t.pick = i; guide.start(t, false) },
   take() { guide.resume() }, end() { clearInterval(watch); if (guide.on) guide.stop(true); else tell("ended", "") }, voice() { guide.voices() }, center() { guide.center() }, around() { guide.around() }, keep() { guide.keepGoing() },
-  room(left, top, right, bottom) { this.pad = { left, top, right, bottom }; credit.style.cssText = `right:${right + 6}px;bottom:${bottom + 4}px`; if (guide.on) map.setPadding(this.pad) },
-  pan(x, y) { guide.free(); map.panBy([x, y], { duration: 0 }) }, zoom(by) { if (by > 0) { guide.free(); map.easeTo({ zoom: map.getZoom() + Math.log2(by), duration: 0 }) } }
+  /** In pixels of the car's screen, which is `wide` */
+  room(left, top, right, bottom, wide) { const f = this.scale = innerWidth / wide || 1; [left, top, right, bottom] = [left, top, right, bottom].map(v => Math.round(v * f)); this.pad = { left, top, right, bottom }; credit.style.cssText = `right:${right + 6}px;bottom:${bottom + 4}px`; if (guide.on) map.setPadding(this.pad) },
+  pan(x, y) { guide.free(); map.panBy([x * this.scale, y * this.scale], { duration: 0 }) }, zoom(by) { if (by > 0) { guide.free(); map.easeTo({ zoom: map.getZoom() + Math.log2(by), duration: 0 }) } }
 };
 tell("ready", "");
 })();

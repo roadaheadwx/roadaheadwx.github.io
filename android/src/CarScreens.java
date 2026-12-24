@@ -40,7 +40,6 @@ final class CarScreens {
     abstract static class Base extends Screen implements CarMap.Ear, DefaultLifecycleObserver {
         final CarMap map;
         Base(CarContext c, CarMap map) { super(c); this.map = map; getLifecycle().addObserver(this); }
-        @Override public void onStart(@NonNull LifecycleOwner none) { map.ear = this; }
         void toast(String text) { CarToast.makeText(getCarContext(), text, CarToast.LENGTH_LONG).show(); }
         int room() { return getCarContext().getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST); }
         CarIcon icon(int of) { return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), of)).build(); }
@@ -52,8 +51,8 @@ final class CarScreens {
 
     static final class Home extends Base {
         private JSONArray drives;
-        Home(CarContext c, CarMap map) { super(c, map); }
-        @Override public void onStart(@NonNull LifecycleOwner me) { super.onStart(me); map.run("window.car?.list()"); }
+        Home(CarContext c, CarMap map) { super(c, map); map.run("window.car?.list()"); }
+        @Override public void onStart(@NonNull LifecycleOwner me) { map.run("window.car?.list()"); }
         @Override public void heard(String what, String json) {
             super.heard(what, json);
             if (what.equals("ready")) map.run("window.car?.list()");   // asked before the page was there

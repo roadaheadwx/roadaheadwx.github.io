@@ -32,7 +32,12 @@ final class CarMap extends Page implements SurfaceCallback {
 
     static volatile CarMap on;
     final CarContext car;
-    Ear ear;
+    /** The screen in front */
+    private void hear(String what, String json) {
+        Object top;
+        try { top = car.getCarService(androidx.car.app.ScreenManager.class).getTop(); } catch (RuntimeException none) { return; }
+        if (top instanceof Ear) ((Ear) top).heard(what, json);
+    }
     String step;   // the last directions, or null when none are on
     private final Handler main = new Handler(Looper.getMainLooper());
     private VirtualDisplay display;
@@ -75,12 +80,11 @@ final class CarMap extends Page implements SurfaceCallback {
     @Override public void onVisibleAreaChanged(@NonNull Rect free) { room = free; tellRoom(); }
     void tellRoom() {
         if (room == null || display == null) return;
-        float f = dots / 160f;
         android.graphics.Point all = new android.graphics.Point();
         display.getDisplay().getRealSize(all);
-        run(String.format(Locale.ROOT, "window.car?.room(%.0f,%.0f,%.0f,%.0f)", room.left / f, room.top / f, Math.max(0, all.x - room.right) / f, Math.max(0, all.y - room.bottom) / f));
+        run(String.format(Locale.ROOT, "window.car?.room(%d,%d,%d,%d,%d)", room.left, room.top, Math.max(0, all.x - room.right), Math.max(0, all.y - room.bottom), all.x));
     }
-    @Override public void onScroll(float x, float y) { float f = dots / 160f; run(String.format(Locale.ROOT, "window.car?.pan(%.1f,%.1f)", x / f, y / f)); }
+    @Override public void onScroll(float x, float y) { run(String.format(Locale.ROOT, "window.car?.pan(%.1f,%.1f)", x, y)); }
     @Override public void onScale(float x, float y, float by) { run(String.format(Locale.ROOT, "window.car?.zoom(%.3f)", by)); }
 
     // ---- What the page asks for
@@ -102,12 +106,12 @@ final class CarMap extends Page implements SurfaceCallback {
         try { car.getCarService(NavigationManager.class).navigationEnded(); } catch (RuntimeException none) { }
         if (Drive.page == this) { Drive.page = null; car.stopService(new Intent(car, Drive.class)); }
     }
-    @Override void step(String what) { step = what; if (ear != null) ear.heard("step", what); }
+    @Override void step(String what) { step = what; hear("step", what); }
     @Override void told(String what, String json) {
         if (what.equals("ready")) { tellRoom(); if (Main.phone != null && Main.phone.driving()) Main.phone.run("window.guide?.hand()"); }   // a drive that began on the phone goes on here
         if (what.equals("ended")) step = null;
         if (what.equals("handed")) { finish(); return; }
-        if (ear != null) ear.heard(what, json);
+        hear(what, json);
     }
     @Override void link(Uri to) { }
     @Override void place(String origin, GeolocationPermissions.Callback answer) {
@@ -122,13 +126,12 @@ final class CarMap extends Page implements SurfaceCallback {
         if (old != null) { if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); old.destroy(); }
         if (on != this) return;
         begin(); show();
-        if (ear != null) ear.heard("ended", "");
+        hear("ended", "");
     }
 
     /** The car was left: a drive that is on goes back to the phone if the app is open there */
     void end() {
         if (on == this) on = null;
-        ear = null;
         if (driving && Main.phone != null && web != null) { run("window.guide?.hand()"); main.postDelayed(this::finish, 4000); } else finish();
     }
     private void finish() {
