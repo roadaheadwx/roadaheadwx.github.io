@@ -24,9 +24,9 @@ function cut(roads, step, told) {
   }
   return out;
 }
-/** The parts of the roads that no report covers, by what lies there: { 1: wet, 2: snow or ice }. lie(x, y): lies.at; long: degrees between two looks */
+/** The parts of the roads that no report covers, by what lies there: { 1: wet, 2: snow or ice, 3: the same, for the chain controls there }. lie(x, y): lies.at; long: degrees between two looks */
 function sorted(roads, lie, told, long) {
-  const out = { 1: [], 2: [] };
+  const out = { 1: [], 2: [], 3: [] };
   for (const road of roads) {
     let run = null, on = 0; const end = () => { if (run) out[on].push(run); run = null };
     for (let i = 1; i < road.length; i++) {
@@ -37,7 +37,9 @@ function sorted(roads, lie, told, long) {
   }
   return out;
 }
-root.estimated = { stepOf, covered, cut, sorted, LEAST };
+/** Chain controls that hold now, as lines: there lies snow or ice, whatever the weather says */
+const chained = (reports, now = Date.now()) => reports.filter(r => r.kind === "chains" && !(r.from > now) && !(r.until !== null && r.until <= now)).flatMap(r => r.l ?? (r.p ? [[r.p]] : []));
+root.estimated = { chained, stepOf, covered, cut, sorted, LEAST };
 if (!root.ahead) return;
 
 const { map, hooks, dressed, WIDE, el, bubble } = ahead, NONE = { type: "FeatureCollection", features: [] }, known = new Map(); let data = NONE, busy = false, again = false, rest = 0, asked = [], timer;
@@ -55,20 +57,20 @@ async function work() {
   busy = true; try {
     const m = await lies.newest(), zoom = map.getZoom(), b = map.getBounds(), box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], step = stepOf(box), source = Object.entries(map.getStyle().sources).find(([, s]) => s.type === "vector")?.[0]; if (!source) return;
     const all = map.querySourceFeatures(source, { sourceLayer: "transportation", filter: ["in", ["get", "class"], ["literal", CLASSES]] }).flatMap(f => (f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "MultiLineString" ? f.geometry.coordinates : []).map(l => ({ l, small: SMALL.has(f.properties.class) }))).filter(({ l }) => l.some(([x, y]) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])), roads = [false, true].map(s => all.filter(r => r.small === s).map(r => r.l));
-    const reports = ahead.reports.filter(r => r.kind === "surface" && r.l).flatMap(r => r.l).filter(l => l.some(([x, y]) => x >= box[0] - 1 && x <= box[2] + 1 && y >= box[1] - 1 && y <= box[3] + 1)), near = zoom >= 11 ? [.001, .0004] : [.003 * 2 ** Math.max(0, 8 - zoom)], told = near.map(q => covered(reports, q, zoom >= 11 ? box : null)); told[1] ??= told[0]; const beyond = zoom >= CLOSE && step, squares = new Map(), t = Date.now(), dark = m && zoom >= 11 && roads.some((l, s) => l.some(r => [r[0], r.at(-1)].some(([x, y]) => lies.at(m, x, y, s) !== lies.at(m, x, y, s, true)))) ? await shade.over(box).catch(() => null) : null,   // the ground is only looked at where shade makes a difference
-      parts = (hills = dark || null, !m) ? [] : roads.flatMap((l, s) => Object.entries(sorted(l, (x, y) => lies.at(m, x, y, s, dark?.(x, y)), told[s], dark ? .002 : .02 * 2 ** Math.max(0, 8 - zoom))).map(([is, l]) => ({ is, s, l })));
-    if (beyond) roads.forEach((l, s) => { for (const [k, q] of cut(l, step, m ? (x, y) => told[s](x, y) || lies.at(m, x, y) !== null : told[s])) squares.has(k) ? squares.get(k).parts.push(...q.parts) : squares.set(k, q) });
+    const reports = ahead.reports.filter(r => r.kind === "surface" && r.l).flatMap(r => r.l).filter(l => l.some(([x, y]) => x >= box[0] - 1 && x <= box[2] + 1 && y >= box[1] - 1 && y <= box[3] + 1)), near = zoom >= 11 ? [.001, .0004] : [.003 * 2 ** Math.max(0, 8 - zoom)], told = near.map(q => covered(reports, q, zoom >= 11 ? box : null)); told[1] ??= told[0]; const chains = covered(chained(ahead.every).filter(l => l.some(([x, y]) => x >= box[0] - 1 && x <= box[2] + 1 && y >= box[1] - 1 && y <= box[3] + 1)), Math.max(.003, near[0]), zoom >= 11 ? box : null), beyond = zoom >= CLOSE && step, squares = new Map(), t = Date.now(), dark = m && zoom >= 11 && roads.some((l, s) => l.some(r => [r[0], r.at(-1)].some(([x, y]) => lies.at(m, x, y, s) !== lies.at(m, x, y, s, true)))) ? await shade.over(box).catch(() => null) : null,   // the ground is only looked at where shade makes a difference
+      parts = (hills = dark || null, 0) || roads.flatMap((l, s) => Object.entries(sorted(l, (x, y) => chains(x, y) ? 3 : m && lies.at(m, x, y, s, dark?.(x, y)), told[s], dark ? .002 : .02 * 2 ** Math.max(0, 8 - zoom))).map(([is, l]) => ({ is, s, l })));
+    if (beyond) roads.forEach((l, s) => { for (const [k, q] of cut(l, step, (x, y) => told[s](x, y) || chains(x, y) || m && lies.at(m, x, y) !== null)) squares.has(k) ? squares.get(k).parts.push(...q.parts) : squares.set(k, q) });
     const want = [...squares].filter(([k]) => !(t - known.get(k)?.asked < KEEP)); if (want.length && t > rest) try { await ask(want) } catch { rest = Date.now() + 6e5 }   // a service that refuses is left alone for ten minutes
     hooks.guessTrouble?.(hooks.guessing() && !m && (beyond ? squares.size && ![...squares.keys()].some(k => known.has(k)) : all.length) ? "Could not be loaded" : "");
     const by = {}; for (const [k, q] of squares) { const p = known.get(k)?.past, is = p && drive.estimate([p], 0, Date.now()); if (is && hooks.guessing()) (by[is + "|" + k] ??= { is, k, l: [] }).l.push(...q.parts) }
-    draw({ type: "FeatureCollection", features: [...(hooks.guessing() ? parts : []).filter(({ l }) => l.length).map(({ is, s, l }) => ({ type: "Feature", properties: { is: lies.NAMES[is], ...(s && { small: 1 }) }, geometry: { type: "MultiLineString", coordinates: l } })), ...Object.values(by).map(({ is, k, l }) => ({ type: "Feature", properties: { is, k }, geometry: { type: "MultiLineString", coordinates: l } }))] });
+    draw({ type: "FeatureCollection", features: [...(hooks.guessing() ? parts : []).filter(({ l }) => l.length).map(({ is, s, l }) => ({ type: "Feature", properties: { is: lies.NAMES[Math.min(2, is)], ...(is > 2 && { chains: 1 }), ...(s && { small: 1 }) }, geometry: { type: "MultiLineString", coordinates: l } })), ...Object.values(by).map(({ is, k, l }) => ({ type: "Feature", properties: { is, k }, geometry: { type: "MultiLineString", coordinates: l } }))] });
   } finally { busy = false; if (again) { again = false; later() } }
 }
 const later = () => { clearTimeout(timer); timer = setTimeout(work, 500) };
 map.on("moveend", later); map.on("sourcedata", e => { if (e.sourceId !== "guess" && e.tile && e.isSourceLoaded) later() }); document.addEventListener("visibilitychange", later); setInterval(later, 10 * 6e4); hooks.guessed = later;
 /** A click on an estimate: what it says, and from what */
 hooks.guess = e => {
-  if (!map.getLayer("guess")) return false; const f = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["guess"] })[0], q = f && !f.properties.k && lies.fresh() && lies.facts(lies.fresh(), e.lngLat.lng, e.lngLat.lat), p = f && known.get(f.properties.k)?.past; if (!p && !q) return false;
+  if (!map.getLayer("guess")) return false; const f = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["guess"] })[0]; if (f?.properties.chains) { bubble([e.lngLat.lng, e.lngLat.lat], [el("header", {}, el("div", {}, el("h2", { textContent: "Snow or ice on the road" }), el("div", { textContent: "Assumed from the chain controls here" }))), el("p", { textContent: "No report of the road itself." })]); return true } const q = f && !f.properties.k && lies.fresh() && lies.facts(lies.fresh(), e.lngLat.lng, e.lngLat.lat), p = f && known.get(f.properties.k)?.past; if (!p && !q) return false;
   const n = p && Math.round((Date.now() - p.t) / 36e5), sum = (l, c) => l.slice(Math.max(0, n - c + 1), n + 1).reduce((a, v) => a + (v ?? 0), 0), now = q ? q.temp : p.temp[n], deep = q ? q.deep ?? 0 : (p.deep[n] ?? 0) * 39.4, snow = q ? q.snow ?? 0 : sum(p.snow, 24) / 2.54, rain = q ? q.rain ?? 0 : sum(p.water, 24) / 25.4, inch = v => { const w = units.deep(v); return `${w < .1 ? "under 0.1" : w.toFixed(1)} ${units.inches}` };
   bubble([e.lngLat.lng, e.lngLat.lat], [el("header", {}, el("div", {}, el("h2", { textContent: f.properties.is === "Wet" ? "Wet road possible" : "Snow or ice possible" }), el("div", { textContent: "Estimated from the weather" }))), el("p", { textContent: "No report for this road." }), el("p", { className: "soft", textContent: [`${units.temp(now)}${units.degree} now`, snow >= .05 && `${inch(snow)} of snow in 24 hours`, snow < .5 && deep >= 1 && f.properties.is !== "Wet" && `${inch(deep)} of snow on the ground`, q && hills?.(e.lngLat.lng, e.lngLat.lat) && "in the shade of hills", rain >= .01 && snow < .05 && `${inch(rain)} of rain in 24 hours`].filter(Boolean).join(", ") })]); return true;
 };

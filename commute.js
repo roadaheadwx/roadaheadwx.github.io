@@ -21,7 +21,7 @@ function judge(r, start, now = Date.now()) {
     const c = D.counts(m, r, p, now), k = m.r.kind; if (c === "no" || c === "now" && !soon && k !== "closed" || k === "limit" || (k === "work" || k === "surface") && m.r.level < 2) continue; if (k === "surface" && c === "now") continue;
     items.push({ kind: k, level: c === "now" && k === "closed" && !soon ? 2 : k === "closed" ? 3 : k === "chains" ? Math.min(3, m.r.level + 1) : k === "surface" ? m.r.level - 1 : k === "incident" ? 2 : 1, words: m.r.title + (c === "now" ? ", as reported now" : ""), t: D.timeAt(r, p, m.a) });
   }
-  if (r.past && !items.some(q => q.kind === "surface")) { const q = steps.find(s => D.estimate(r.past, s.d, s.t) === "Snow or ice"); if (q) items.push({ kind: "surface", level: 1, words: "Snow or ice on the road possible", t: q.t }) }
+  if (r.past && !items.some(q => q.kind === "surface")) { const q = steps.find(s => !(items.some(i => i.kind === "chains") && r.told.some(m => m.r.kind === "chains" && s.d >= m.a - 3000 && s.d <= m.b + 3000 && D.counts(m, r, p, now) !== "no")) && D.estimate(r.past, s.d, s.t) === "Snow or ice"); if (q) items.push({ kind: "surface", level: 1, words: "Snow or ice on the road possible", t: q.t }) }
   const seen = new Set(), short = items.sort((a, b) => b.level - a.level || a.t - b.t).filter(q => !seen.has(q.words) && seen.add(q.words)); for (const q of short) if (!["snow", "ice", "rain", "wind", "blow", "fog", "storm"].includes(q.kind)) score += [0, 5, 30, 120][q.level];
   return { start, end: p.end, level: short[0]?.level ?? 0, score, items: short };
 }
