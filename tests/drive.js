@@ -42,3 +42,4 @@ console.log("ok");
   a.equal(D.plan(r, 0, [0, 30, 0]).end, r.time * 1000 + 30 * 6e4); const q = D.question(p); a.deepEqual(q.locations.map(l => l.type), ["break", "via", "break", "via", "break"]); a.deepEqual(q.locations[1].search_filter, { min_road_class: "primary" }); a.equal(q.locations[1].radius, 90); a(!q.alternates);
   a(Math.abs(D.closest(r, -119.99, 47.1).m - 758) < 8); console.log("ok, places that are only passed");
 }
+{ const D = globalThis.drive, n = 100, H = 36e5, p = (temp, water = 0, snow = 0, deep = 0) => [{ d: 0, t: 0, temp: Array(n).fill(temp), water: Array(n).fill(water), snow: Array(n).fill(snow), deep: Array(n).fill(deep) }], at = q => D.estimate(q, 5, 80 * H); require("node:assert").deepEqual([at(p(20)), at(p(20, 0, .1)), at(p(20, 0, 0, .05)), at(p(33, .1)), at(p(50, .1)), at(p(50)), at([]), D.estimate(p(20), 5, 200 * H)], ["", "Snow or ice", "Snow or ice", "Snow or ice", "Wet", "", null, null]); console.log("ok, estimates") }
