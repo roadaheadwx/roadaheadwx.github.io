@@ -44,11 +44,13 @@ final class CarMap extends Page implements SurfaceCallback {
     CarMap(CarContext car) {
         this.car = car;
         on = this;
-        open(car, "#car");
+        begin();
         car.getCarService(AppManager.class).setSurfaceCallback(this);
         car.getCarService(NavigationManager.class).setNavigationManagerCallback(new NavigationManagerCallback() { @Override public void onStopNavigation() { run("window.car?.end()"); } });
     }
 
+    /** With the app's own colors, as on the phone: the page is dark in them */
+    private void begin() { open(new android.view.ContextThemeWrapper(car, R.style.App), "#car"); }
     @Override boolean car() { return true; }
     boolean allowed() { return car.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
@@ -119,7 +121,7 @@ final class CarMap extends Page implements SurfaceCallback {
         WebView old = web; web = null;
         if (old != null) { if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); old.destroy(); }
         if (on != this) return;
-        open(car, "#car"); show();
+        begin(); show();
         if (ear != null) ear.heard("ended", "");
     }
 

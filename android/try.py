@@ -75,7 +75,7 @@ if sys.argv[3] == "offline":
     print("memory:", re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {APP}")))
 
     # The drive, still without a connection
-    drive(); look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
+    drive(); look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("!!guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
     page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
     page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
 else:
@@ -83,18 +83,19 @@ else:
     page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)"); check("a route is found", until("!!planner.drive.routes[0]", 60))
     way = drive()
     adb("logcat", "-c"); shell(f"am start -W -n {APP}/.CarTrial"); time.sleep(12); look("car-handed")
-    check("the drive goes on in the car", until("guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
+    check("the drive goes on in the car", until("!!guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
     for lon, lat in way[-4:]: at(lon, lat); time.sleep(1.5)
     time.sleep(3); look("car-driving"); check("the car shows the directions", said(r"Going: .+ in .+rest \d+ s", 20), log("CarTrial")[-400:])
-    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("guide.on", True) is True)
+    print("sizes:", page("JSON.stringify([innerWidth,innerHeight,car.pad,document.getElementById('credit').getBoundingClientRect(),getComputedStyle(document.getElementById('credit')).cssText.slice(0,80),matchMedia('(prefers-color-scheme:dark)').matches,ahead.map.queryRenderedFeatures({layers:['ways']}).length])", True))
+    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("!!guide.on", True) is True)
     page("car.end()", True); time.sleep(3); check("End goes back to the list", said(r"Home: ", 10))
 
     # A new drive from the car
-    adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); time.sleep(8)
+    adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); check("the car finds places", said(r"Find: .*McCall", 25), log("CarTrial")[-600:])
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); check("the car lists the routes", said(r"Routes: .* \| .*mi", 45), log("CarTrial")[-500:])
-    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); time.sleep(4); at(-116.2024, 43.6151); check("a drive starts in the car", until("guide.on", 20, car=True)); look("car-new")
+    shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); time.sleep(4); at(-116.2024, 43.6151); check("a drive starts in the car", until("!!guide.on", 20, car=True)); look("car-new")
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); time.sleep(8); look("back-on-phone")
-    check("leaving the car gives the drive back to the phone", until("guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
+    check("leaving the car gives the drive back to the phone", until("!!guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
     page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
 crash = adb("logcat", "-d", "-b", "crash"); check("nothing crashed", APP not in crash and "BROKEN" not in log("CarTrial"), crash[:2500] + "\n".join(l for l in log("CarTrial").splitlines() if "BROKEN" in l)[:800])
 if bad: sys.exit("Bad: " + ", ".join(bad))

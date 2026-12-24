@@ -63,7 +63,7 @@ function features() {
   return [{ type: "FeatureCollection", features: lines }, { type: "FeatureCollection", features: points }];
 }
 map.on("styleimagemissing", e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }) });   // the dark style names a dot that it does not have
-const dressed = []; let ready = false;
+const dressed = []; let ready = false, worn = null; dressed.push = f => { dressed[dressed.length] = f; if (ready) f(...worn) };   // the style can be there before the script that adds to it
 async function dress() {   // the layers over a style, again after each change of style
   ready = false; map.setStyle(await style(), { diff: false }); await new Promise(r => map.once("style.load", r));
   await Promise.all([...Object.keys(KIND), ...Object.keys(TYPE)].map(k => new Promise((ok, no) => { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage(k)) map.addImage(k, i, { pixelRatio: 2 }); ok() }; i.onerror = no; i.src = sign(k) })));
@@ -81,7 +81,7 @@ async function dress() {   // the layers over a style, again after each change o
   map.addLayer({ id: "shut", type: "line", source: "lines", filter: ["==", ["get", "kind"], "closed"], paint: { "line-color": "#fff", "line-width": WIDE(2, 4), "line-dasharray": [1.6, 2.2] } }, under);
   map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "icon"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
   map.addLayer({ id: "worst", type: "symbol", source: "points", filter: ["==", ["get", "kind"], "closed"], layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "icon-allow-overlap": true, "icon-ignore-placement": true } });
-  for (const f of dressed) f(under, night); ready = true; paint();
+  worn = [under, night]; for (const f of dressed) f(under, night); ready = true; paint();
 }
 function paint() {
   if (!ready) return; const [l, p] = features(); map.getSource("lines").setData(l); map.getSource("points").setData(p);

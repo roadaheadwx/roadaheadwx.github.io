@@ -50,12 +50,14 @@ public class CarTrial extends Activity {
     private static String words(Template t) {
         if (t instanceof androidx.car.app.model.ListTemplate) { androidx.car.app.model.ListTemplate l = (androidx.car.app.model.ListTemplate) t; StringBuilder s = new StringBuilder(l.isLoading() ? "loading" : ""); if (l.getSingleList() != null) { s.append(l.getSingleList().getNoItemsMessage()); for (Object r : l.getSingleList().getItems()) s.append(" | ").append(((androidx.car.app.model.Row) r).getTitle()).append(" / ").append(((androidx.car.app.model.Row) r).getTexts()); } return s.toString(); }
         if (t instanceof androidx.car.app.navigation.model.NavigationTemplate) { androidx.car.app.navigation.model.NavigationTemplate n = (androidx.car.app.navigation.model.NavigationTemplate) t; Object i = n.getNavigationInfo(); String s = ""; if (i instanceof androidx.car.app.navigation.model.RoutingInfo) { androidx.car.app.navigation.model.RoutingInfo r = (androidx.car.app.navigation.model.RoutingInfo) i; s = r.isLoading() ? "loading" : r.getCurrentStep().getCue() + " in " + r.getCurrentDistance() + ", then " + (r.getNextStep() == null ? "" : r.getNextStep().getCue()); } else if (i != null) s = ((androidx.car.app.navigation.model.MessageInfo) i).getTitle() + ""; androidx.car.app.navigation.model.TravelEstimate e = n.getDestinationTravelEstimate(); return s + (e == null ? "" : ", rest " + e.getRemainingTimeSeconds() + " s, " + e.getRemainingDistance() + ", " + e.getTripText()); }
+        if (t instanceof androidx.car.app.model.SearchTemplate) { androidx.car.app.model.SearchTemplate q = (androidx.car.app.model.SearchTemplate) t; StringBuilder s = new StringBuilder(q.isLoading() ? "loading" : ""); if (q.getItemList() != null) for (Object r : q.getItemList().getItems()) s.append(" | ").append(((androidx.car.app.model.Row) r).getTitle()); return s.toString(); }
         return t.toString();
     }
     /** adb shell am start --es press …: what a person in the car would tap */
     @Override protected void onNewIntent(Intent i) {
         String p = i.getStringExtra("press");
         if (p == null) return;
+        Log.i("CarTrial", "pressed " + p);
         Screen top = car.getCarService(ScreenManager.class).getTop();
         if (p.equals("leave")) { session.moveToState(Lifecycle.State.DESTROYED); on = null; finish(); return; }
         if (p.equals("dark")) { map.onSurfaceDestroyed(new SurfaceContainer(null, 0, 0, 0)); return; }

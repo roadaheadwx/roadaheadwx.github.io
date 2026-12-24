@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/; img-src 'self' https://tiles.openfreemap.org https://tiles.maps.eox.at https://basemap.nationalmap.gov https://imagery.geoplatform.gov data: blob:; connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://imagery.geoplatform.gov https://tiles.openfreemap.org https://photon.komoot.io https://valhalla1.openstreetmap.de https://api.open-meteo.com https://api.weather.gov https://api.weather.gc.ca https://roadahead-sync.snowstakeofficial.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' https://tiles.openfreemap.org https://tiles.maps.eox.at https://basemap.nationalmap.gov https://imagery.geoplatform.gov data: blob:; connect-src 'self' https://tiles.maps.eox.at https://basemap.nationalmap.gov https://imagery.geoplatform.gov https://tiles.openfreemap.org https://photon.komoot.io https://valhalla1.openstreetmap.de https://api.open-meteo.com https://api.weather.gov https://api.weather.gc.ca https://roadahead-sync.snowstakeofficial.workers.dev; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Road Ahead: road conditions map</title>
 <meta name="description" content="Closed roads, chain controls, snow and ice, incidents and roadwork in California, British Columbia, Washington and Idaho on one map.">
 <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<link rel="stylesheet" href="maplibre-gl.css">
 <style>
 :root{color-scheme:light dark;--card:light-dark(#fff,#17212b);--ink:light-dark(#14202b,#eef3f7);--ink2:light-dark(#54626f,#a3b1be);--line:light-dark(#d9e0e6,#2e3c49);--hover:light-dark(#eef3f7,#212e3a);--main:light-dark(#0b62b8,#6db5ff)}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;overflow:hidden;font:16px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--card)}
@@ -44,7 +44,7 @@
 </main>
 <div id="layers" hidden><div id="base" role="group" aria-label="Base map"></div><div id="over" role="group" aria-label="What to show"></div><div class="units"><b id="distlab">Distance, speed</b><div class="switch" id="dists" role="group" aria-labelledby="distlab"></div><b id="unitlab">Temperature, wind</b><div class="switch" id="unit" role="group" aria-labelledby="unitlab"></div><b id="highlab">Heights</b><div class="switch" id="highs" role="group" aria-labelledby="highlab"></div><b id="falllab">Precipitation</b><div class="switch" id="falls" role="group" aria-labelledby="falllab"></div></div></div>
 <div id="guide" hidden></div><div id="toast" role="status" hidden></div>
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script src="maplibre-gl.js"></script>
 <script src="roads.js"></script><script src="gather.js"></script>
 <script src="units.js"></script><script src="forecast.js"></script><script src="trip.js"></script><script src="drive.js"></script><script src="nav.js"></script><script src="back.js"></script>
 <script src="page.js"></script>
