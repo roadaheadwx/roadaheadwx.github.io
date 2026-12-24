@@ -128,7 +128,7 @@ function about() {
 
 // ---- The panel
 const low = v => { $("panel").classList.toggle("low", v && phone.matches); $("toggle").setAttribute("aria-expanded", !v) };
-$("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad(); later() }; $("info").onclick = about;
+$("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad(); later() }; $("info").onclick = about; if (!window.RoadAheadApp) $("foot").append(el("a", { href: "https://github.com/roadaheadwx/roadaheadwx.github.io/releases", target: "_blank", rel: "noopener", textContent: "Android app" }));
 for (const [k, [name]] of Object.entries(KIND)) {   // the kinds of report: above the list, and with the layers
   const img = () => el("img", { src: sign(k), alt: "" }), tick = el("input", { type: "checkbox" }), b = el("button", {}, img(), name), say = () => { b.setAttribute("aria-pressed", !off.has(k)); tick.checked = !off.has(k) };
   b.onclick = tick.onchange = () => { off.has(k) ? off.delete(k) : off.add(k); say(); kept.off = [...off]; keep(); paint(); list() }; say(); $("kinds").append(b); $("over").append(el("label", {}, tick, img(), name));
