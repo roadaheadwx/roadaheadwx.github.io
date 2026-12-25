@@ -13,6 +13,8 @@ const meters = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2 *
 /** The kind that the words of a search mean, or null */
 const wanted = text => Object.keys(TYPES).find(k => TYPES[k].words.test(text.trim().toLowerCase())) ?? null;
 const url = (kind, lon, lat, km) => `https://photon.komoot.io/reverse?${new URLSearchParams([["lat", lat.toFixed(3)], ["lon", lon.toFixed(3)], ["radius", Math.max(1, Math.ceil(km))], ["limit", MOST], ["lang", "en"], ...TYPES[kind].tags.map(t => ["osm_tag", t])])}`;
+/** Google Maps, looking for the name right there: its page of the place, or a list with it at the top. The documented form of the link has no room for a position; with it in the words, Google looks around the reader instead */
+const google = q => `https://www.google.com/maps/search/${encodeURIComponent(q.name)}/@${q.lat.toFixed(5)},${q.lon.toFixed(5)},18z`;
 /** The answer as places; the same one twice, as a point and as a building, is one */
 function read(answer) {
   const out = []; for (const f of answer.features ?? []) { const p = f.properties, [lon, lat] = f.geometry.coordinates, street = p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street, what = WHAT[p.osm_value] ?? "", name = p.name ?? (what || street || "Place"); if (out.some(q => q.name === name && meters([q.lon, q.lat], [lon, lat]) < 150)) continue; out.push({ name, what: what === name ? "" : what, more: [street, p.city ?? p.county].filter(v => v && v !== name).join(", "), lon, lat }) }
@@ -50,7 +52,7 @@ async function along(kind, r, d, load, more) {
     const want = tilesBy(r, a, Math.min(r.length, a + PART * 1000)).filter(t => !seen.has(t)); want.forEach(t => seen.add(t)); const got = await Promise.allSettled(want.map(load)); for (const g of got) if (g.status === "fulfilled") { good++; all.push(...g.value.filter(q => q.kind === kind)) } if (!good && a > d) break; found = handy(beside(r, d, all), d); more?.(found); if (found.length >= ENOUGH) break }
   if (!good) throw Error("not found"); return found;
 }
-root.places = { TYPES, WHAT, MOST, wanted, url, read, beside, handy, along, inTile, tilesBy, tileAt };
+root.places = { TYPES, WHAT, MOST, wanted, url, google, read, beside, handy, along, inTile, tilesBy, tileAt };
 if (!root.ahead) return;
 
 // ---- On the map: every place of one kind in view
@@ -88,7 +90,7 @@ const row = el("div", { id: "near", role: "group", ariaLabel: "Places on the map
 map.on("moveend", () => { if (on) { clearTimeout(timer); timer = setTimeout(look, 450) } });
 const was = hooks.click; hooks.click = e => {
   if (document.body.classList.contains("guiding") || !map.getLayer("shops") || !shown.length) return was?.(e); const f = map.queryRenderedFeatures([[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]], { layers: ["shops"] })[0], q = f && shown[f.properties.i]; if (!q) return was?.(e);
-  setTimeout(() => ahead.bubble([q.lon, q.lat], [el("header", {}, el("div", {}, el("h2", { textContent: q.name }), el("div", { textContent: [q.what, q.more].filter(Boolean).join(", ") }))), el("div", { className: "pills" }, el("button", { className: "pill", textContent: "Go here", onclick: () => planner.to(q, false) }), ...(planner.passing ? [el("button", { className: "pill", textContent: "Add as a stop", onclick: () => planner.to(q, true, TYPES[f.properties.kind].stay) })] : []))])); return true;
+  setTimeout(() => ahead.bubble([q.lon, q.lat], [el("header", {}, el("div", {}, el("h2", { textContent: q.name }), el("div", { textContent: [q.what, q.more].filter(Boolean).join(", ") }))), el("div", { className: "pills" }, el("button", { className: "pill", textContent: "Go here", onclick: () => planner.to(q, false) }), ...(planner.passing ? [el("button", { className: "pill", textContent: "Add as a stop", onclick: () => planner.to(q, true, TYPES[f.properties.kind].stay) })] : []), el("a", { className: "pill", href: google(q), target: "_blank", rel: "noopener", textContent: "Google Maps" }))])); return true;
 };
 Object.assign(root.places, { load, named, ask, draw, turn, picture, get on() { return on } });
 dressed.push((under, night) => {
