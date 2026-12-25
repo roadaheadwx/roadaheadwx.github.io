@@ -37,9 +37,13 @@ function spot(r, d) { const i = seek(r.cum, d), n = r.cum[i + 1] - r.cum[i], f =
 const part = (r, a, b) => { const s = spot(r, a), e = spot(r, b); return [[s.lon, s.lat], ...r.shape.slice(s.i + 1, e.i + 1), [e.lon, e.lat]] };
 
 // ---- The plan: when one is where. stays: minutes at each stop between start and end
-function plan(r, start, stays = []) { const stops = r.ends.slice(0, -1).map((d, i) => ({ d, stay: (stays[i] ?? 0) * 6e4 })); return { start, stops, end: start + r.time * 1000 + stops.reduce((s, q) => s + q.stay, 0) } }
-const timeAt = (r, p, d) => p.start + spot(r, d).sec * 1000 + p.stops.reduce((s, q) => s + (d > q.d + 1 ? q.stay : 0), 0);
-function placeAt(r, p, t) { let left = t - p.start; if (left <= 0) return 0; for (const q of p.stops) { const at = spot(r, q.d).sec * 1000; if (left <= at) break; if (left <= at + q.stay) return q.d; left -= q.stay } const i = seek(r.sec, left / 1000), n = r.sec[i + 1] - r.sec[i]; return Math.min(r.length, r.cum[i] + (n ? Math.min(1, (left / 1000 - r.sec[i]) / n) : 0) * (r.cum[i + 1] - r.cum[i])) }
+/** With the traffic of now, where it is measured (traffic.js, jams.js): p.sec, the seconds to each point of the route */
+function retime(r, p) { const sec = root.traffic?.timed(r, root.traffic.of?.(r), p.start, p.stops) ?? null; return { start: p.start, stops: p.stops, sec, end: p.start + (r.time + (sec ? sec.at(-1) - r.sec.at(-1) : 0)) * 1000 + p.stops.reduce((s, q) => s + q.stay, 0) } }
+const plan = (r, start, stays = []) => retime(r, { start, stops: r.ends.slice(0, -1).map((d, i) => ({ d, stay: (stays[i] ?? 0) * 6e4 })) });
+/** Seconds of driving from the start to a place on the route */
+function secs(r, p, d) { if (!p.sec) return spot(r, d).sec; const i = seek(r.cum, d), n = r.cum[i + 1] - r.cum[i]; return p.sec[i] + (n ? Math.min(1, Math.max(0, (d - r.cum[i]) / n)) : 0) * (p.sec[i + 1] - p.sec[i]) }
+const timeAt = (r, p, d) => p.start + secs(r, p, d) * 1000 + p.stops.reduce((s, q) => s + (d > q.d + 1 ? q.stay : 0), 0);
+function placeAt(r, p, t) { let left = t - p.start; if (left <= 0) return 0; for (const q of p.stops) { const at = secs(r, p, q.d) * 1000; if (left <= at) break; if (left <= at + q.stay) return q.d; left -= q.stay } const sec = p.sec ?? r.sec, i = seek(sec, left / 1000), n = sec[i + 1] - sec[i]; return Math.min(r.length, r.cum[i] + (n ? Math.min(1, (left / 1000 - sec[i]) / n) : 0) * (r.cum[i + 1] - r.cum[i])) }
 
 // ---- The forecast: some places on the way, more where the road climbs, then what it is like when one is there
 /** Heights every so often: the question, and the list for trip.places */
@@ -130,5 +134,5 @@ function starts(r, stays, all, times) { return times.map(t => { const p = plan(r
 
 /** What the driver is told of on the way: what is serious, and all that hides the road or lies on it */
 const warned = list => list.filter(q => q.level >= 2 || ["ice", "snow", "blow", "fog", "chains", "surface"].includes(q.kind)), called = q => q.kind === "fog" ? `${q.title}, low visibility` : q.guess ? "Snow or ice possible on the road" : q.title;
-root.drive = { warned, called, HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
+root.drive = { warned, called, HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, retime, secs, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
 })(globalThis);

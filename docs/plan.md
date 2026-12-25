@@ -45,7 +45,7 @@ So the website plans and can navigate with the screen on; dependable navigation 
 
 ## What it does not do
 
-- **No live traffic.** Arrival times are for a clear road, and it cannot route around a jam. Traffic data for all roads is a paid service. To be said plainly in the app.
+- **Little live traffic.** Arrival times are for a clear road except where a state measures traffic (see "Live traffic"), and it cannot route around a jam. Traffic data for all roads is a paid service. To be said plainly in the app.
 - Not a replacement for signs, closures and officials. A notice once before the first navigation, as on High Route's Route page.
 - No truck routes.
 
@@ -141,7 +141,7 @@ Tested with simulated drives, not on a road:
 - The Android app is built, but has not run on a phone or an emulator.
 
 Limits known:
-- No live traffic. Speed limits only where OpenStreetMap has them.
+- Live traffic only where a state measures it. Speed limits only where OpenStreetMap has them.
 - At 60 mph a missed exit is noticed after about 1,000 feet.
 - The best time to leave counts weather only; roads are as reported now.
 
@@ -189,3 +189,15 @@ A danger of its own on drives and commutes (drive.js: `blowing`, `drifts`), as i
 - "Blowing snow": the National Weather Service's hourly weather (backup.js: `blowingAt`), asked after the main forecast and only where it freezes. Level 3 where one sees at most a quarter mile, 2 for definite or widespread or up to a mile, else 1. US only, about 7 days.
 - "Blowing snow possible": our estimate elsewhere. At least an inch of snow in the last 48 hours that has not thawed or been rained on, and wind 3 mph above what moves it: 17 mph in the cold to 22 near freezing (averages for dry and wet snow, Li and Pomeroy 1997). Level 2 from 10 mph more, never 3. The margins and the inch are our own choice and not compared with reports. It knows neither shelter nor open country, nor old snow.
 - Later: High Route's spot forecast and routes. Its backup.js is the same file.
+
+## Live traffic
+
+Travel times and speeds that states measure on main roads, shown as slow stretches beside the road and counted in drives, guidance and commutes that begin within the hour, for what one reaches within two.
+- `traffic.js` reads the sources and works out how many times as long as on a clear road each stretch takes; `jams.js` is the layer and asks, every 3 minutes at most, only what is in view or on a drive. `D.plan` puts the delays into `p.sec`; without traffic it is null and all is as before. Only slow stretches change the time.
+- Slow from 1.3 times, very slow from 1.75, nearly stopped from 2.5. At a sensor 48 mph and more is no slowdown. Values older than 20 minutes are left out.
+- `corridors.json`: the lines of the roads by direction, and which stretch each travel time or sensor stands for. `worker/corridors.js` makes it from saved answers; a stretch whose length or time does not fit its line is left out.
+- On: Iowa (sensors) and Orange County, California (travel times), asked by the page itself.
+- Ready, waiting for the server job: Colorado (travel times), Utah (minutes on signs), Oregon (sensors). `worker/build.sh OUT` writes the file of the Cloudflare Worker `roadahead-traffic`; its secrets are KEY_COLORADO, KEY_UTAH, KEY_OREGON. When it answers, add the three to `READY` in traffic.js and raise `APP` in sw.js.
+- Washington needs a free access code of WSDOT. Idaho, Alberta and Alaska publish no speeds or times.
+- Terms: Caltrans allows copies. The pages of the others that could be read state no rule for this data.
+- A second source for other roads could be asked only where `T.of` and `measured` have nothing fresh.

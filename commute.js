@@ -22,6 +22,7 @@ function judge(r, start, now = Date.now()) {
     items.push({ kind: k, level: c === "now" && k === "closed" && !soon ? 2 : k === "closed" ? 3 : k === "chains" ? Math.min(3, m.r.level + 1) : k === "surface" ? m.r.level - 1 : k === "incident" ? 2 : 1, words: m.r.title + (c === "now" ? ", as reported now" : ""), t: D.timeAt(r, p, m.a) });
   }
   if (r.past && !items.some(q => q.kind === "surface")) { const q = steps.find(s => !(items.some(i => i.kind === "chains") && r.told.some(m => m.r.kind === "chains" && s.d >= m.a - 3000 && s.d <= m.b + 3000 && D.counts(m, r, p, now) !== "no")) && D.estimate(r.past, s.d, s.t) === "Snow or ice"); if (q) items.push({ kind: "surface", level: 1, words: "Snow or ice on the road possible", t: q.t }) }
+  for (const q of root.traffic?.delays(r, p, root.traffic.of?.(r)) ?? []) items.push({ kind: "traffic", level: q.more >= 600 ? 1 : 0, words: `${q.road}: ${Math.round(q.more / 60)} min of delay in traffic`, t: D.timeAt(r, p, q.a) });
   const seen = new Set(), short = items.sort((a, b) => b.level - a.level || a.t - b.t).filter(q => !seen.has(q.words) && seen.add(q.words)); for (const q of short) if (!["snow", "ice", "rain", "wind", "blow", "fog", "storm"].includes(q.kind)) score += [0, 5, 30, 120][q.level];
   return { start, end: p.end, level: short[0]?.level ?? 0, score, items: short };
 }
@@ -55,7 +56,7 @@ async function check(post, reports, now = Date.now()) {
   const list = (await root.keeping.all()).filter(d => d.commute?.notify), said = []; let every; for (const d of list) try {
     let c = d.commute; const next = trips(c, now)[0]; if (!next) continue; const old = !c.there?.all || now - c.at > (next.start - now < 3 * HOUR ? HOUR : FRESH) || c.span !== undefined && c.span !== c.ahead;
     if (old) { every ??= await reports().catch(() => null); const got = await gather(d, c, every, server, now); const saved = await change(d.id, was => was && same(was, c) ? { ...got, notify: was.notify, told: was.told, span: got.ahead } : was); if (!saved) continue; c = saved.commute } if (!c?.there?.all || !c.notify) continue;
-    const n = news(d.name, judged(c, now), c.told, now); if (!n) continue; await change(d.id, was => was && { ...was, told: n.told }); post(d.id, n.title, n.text); said.push(n);
+    if (next.start - now < HOUR) await root.jams?.want([next.side === "out" ? c.there : c.home]).catch(() => {}); const n = news(d.name, judged(c, now), c.told, now); if (!n) continue; await change(d.id, was => was && { ...was, told: n.told }); post(d.id, n.title, n.text); said.push(n);
   } catch {} return said;
 }
 root.commute = { clean, same, trips, turned, judge, judged, news, gather, change, check, HARD };
@@ -83,7 +84,7 @@ function one(t) {
   return [el("h3", { textContent: `${dayName(t.start)}, ${t.side}` }), el("p", { className: "sum", textContent: `${WORDS[t.is.level]}. ${P.time(t.start)} to ${P.time(t.is.end)}` }), hard.length ? el("ul", { className: "line" }, ...hard.map(q => el("li", {}, el("time", { textContent: P.time(q.t) }), P.mark(q.kind), el("div", {}, el("b", { textContent: q.words }))))) : el("p", { className: "soft", textContent: "Nothing hard is forecast or reported." }), go];
 }
 function draw() {
-  if (!d) return; const list = c.there?.all ? judged(c) : [], hard = list.filter(t => t.is?.level >= HARD), now = list.find(t => t.side + t.start === at) ?? hard[0] ?? list.find(t => t.is); if (now) at = now.side + now.start; const focus = document.activeElement?.dataset?.f;
+  if (!d) return; if (c.there && trips(c)[0]?.start - Date.now() < HOUR) root.jams?.want([c.there, c.home]); const list = c.there?.all ? judged(c) : [], hard = list.filter(t => t.is?.level >= HARD), now = list.find(t => t.side + t.start === at) ?? hard[0] ?? list.find(t => t.is); if (now) at = now.side + now.start; const focus = document.activeElement?.dataset?.f;
   const clockIn = (k, name) => { const i = el("input", { type: "time", value: c[k], required: true, onchange: () => i.value ? set({ [k]: i.value }) : i.value = c[k] }); i.dataset.f = k; return el("label", {}, name, i) }, far = el("select", { onchange: () => set({ ahead: +far.value }) }, ...[[0, "As far as the forecast reaches"], [1, "1 day"], ...[2, 3, 5, 7, 10, 14].map(n => [n, `${n} days`])].map(([v, n]) => new Option(n, v))); far.value = c.ahead; far.dataset.f = "ahead";
   const bell = el("input", { type: "checkbox", role: "switch", checked: !!c.notify, onchange: () => ring(bell) }); bell.dataset.f = "bell"; const can = APP ? !!APP.commutes : !!root.Notification && !!navigator.serviceWorker, last = list.findLast(t => t.is);
   box.replaceChildren(el("button", { className: "back", textContent: "‹ Drives", onclick: () => { stop(); if (P.drive.id || P.drive.routes.length) P.drive = P.blank(); P.show(); P.draw() } }), el("h2", { textContent: d.name }),
@@ -105,5 +106,6 @@ const post = (id, title, text) => { if (APP) APP.commute(id, title, text); else 
 let looking = false; const look = async () => { if (looking || APP || !navigator.onLine || !root.Notification || Notification.permission !== "granted") return; looking = true; try { await check(post, async () => real()) } finally { looking = false } };
 setTimeout(() => { plan(); look() }, 15000); setInterval(look, 30 * 6e4); navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.commute) open(e.data.commute) });
 const linked = () => { const id = /^#commute=([\w-]+)$/.exec(location.hash)?.[1]; if (id) { history.replaceState(null, "", location.pathname + location.search); open(id) } }; addEventListener("hashchange", linked); linked();
+{ const was = ahead.hooks.traffic; ahead.hooks.traffic = () => { was?.(); if (d && !box.hidden && !busy) draw() } }
 root.commutes = { open, about, post, get shown() { return d?.id ?? null }, stop };
 })(globalThis);
