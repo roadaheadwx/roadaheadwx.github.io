@@ -56,7 +56,9 @@ async function along(kind, r, d, load, more) {
     const want = tilesBy(r, a, Math.min(r.length, a + PART * 1000)).filter(t => !seen.has(t)); want.forEach(t => seen.add(t)); const got = await Promise.allSettled(want.map(load)); for (const g of got) if (g.status === "fulfilled") { good++; all.push(...g.value.filter(q => q.kind === kind)) } if (!good && a > d) break; found = handy(beside(r, d, all), d); more?.(found); if (found.length >= ENOUGH) break }
   if (!good) throw Error("not found"); return found;
 }
-root.places = { TYPES, kinds, WHAT, MOST, wanted, url, google, read, beside, handy, along, inTile, tilesBy, tileAt };
+/** The nearest first: { q, far } with the meters from `me`, or where that is not known or over 200 km from the middle of the map, by the way from the middle and without a distance */
+const nearest = (list, me, middle) => { const known = me && meters(me, middle) < 2e5, from = known ? me : middle; return list.map(q => ({ q, by: meters(from, [q.lon, q.lat]) })).sort((a, b) => a.by - b.by).map(({ q, by }) => ({ q, far: known ? by : null })) };
+root.places = { TYPES, kinds, near: nearest, WHAT, MOST, wanted, url, google, read, beside, handy, along, inTile, tilesBy, tileAt };
 if (!root.ahead) return;
 
 // ---- On the map: every place of one kind in view
@@ -79,9 +81,23 @@ function inView() { const [x0, y0, x1, y1] = span(); if (wide() > 170) return nu
 const single = list => list.filter((q, i) => !list.slice(0, i).some(o => o.name === q.name && Math.abs(o.lat - q.lat) < .002 && meters([o.lon, o.lat], [q.lon, q.lat]) < 150));
 /** Places in view by their name, for when the search does not answer */
 async function named(text) { const list = map.getZoom() >= 10 && inView(); if (!list) return []; const q = text.trim().toLowerCase(), got = await Promise.allSettled(list.map(load)); return single(got.flatMap(g => g.status === "fulfilled" ? g.value : []).filter(p => p.name.toLowerCase().includes(q))) }
-let on = null, shown = [], full = null, mine = 0, timer; const buttons = {}, note = el("p", { className: "note", role: "status", hidden: true }), say = text => { note.textContent = text; note.hidden = !text }, closer = kind => { say(" "); note.replaceChildren(el("button", { type: "button", className: "link", textContent: `Zoom in to see ${TYPES[kind].many}`, onclick: () => map.easeTo({ zoom: map.getZoom() + Math.log2(wide() / 130) / 2 }) })) };
+let on = null, shown = [], full = null, mine = 0, timer, listing = false; const LONG = 60, spots = document.getElementById("spots"), buttons = {}, note = el("p", { className: "note", role: "status", hidden: true }), say = text => { note.textContent = text; note.hidden = !text; fillList() }, closer = kind => { say(" "); note.replaceChildren(el("button", { type: "button", className: "link", textContent: `Zoom in to see ${TYPES[kind].many}`, onclick: () => map.easeTo({ zoom: map.getZoom() + Math.log2(wide() / 130) / 2 }) })) };
 const draw = (list, kind) => { shown = list; map.getSource("shops")?.setData({ type: "FeatureCollection", features: list.map((q, i) => ({ type: "Feature", properties: { i, kind, name: q.name }, geometry: { type: "Point", coordinates: [q.lon, q.lat] } })) }) };
-const count = kind => { const b = map.getBounds(), n = shown.filter(q => b.contains([q.lon, q.lat])).length, { many, one } = TYPES[kind]; say(full?.cut ? `The ${MOST} nearest ${many}. Zoom in for more.` : n ? `${n} ${n === 1 ? one : many} in view` : `No ${many} in view`) };
+const count = kind => {
+  const b = map.getBounds(), n = shown.filter(q => b.contains([q.lon, q.lat])).length, { many, one } = TYPES[kind], text = full?.cut ? `The ${MOST} nearest ${many}. Zoom in for more.` : n ? `${n} ${n === 1 ? one : many} in view` : `No ${many} in view`; say(text);
+  if (n) note.replaceChildren(el("button", { type: "button", className: "link", textContent: text, onclick: () => { ahead.low(false); lay(true); ahead.pad() } }));
+};
+const inSight = () => { const b = map.getBounds(), c = map.getCenter(); return nearest(shown.filter(q => b.contains([q.lon, q.lat])), hooks.me, [c.lng, c.lat]) };
+/** Where the reader is, if the browser may tell without asking */
+const placed = () => navigator.permissions?.query({ name: "geolocation" }).then(p => { if (p.state === "granted") navigator.geolocation.getCurrentPosition(p => { hooks.me = [p.coords.longitude, p.coords.latitude]; fillList() }, () => {}, { maximumAge: 5 * 6e4, timeout: 1e4 }) }).catch(() => {});
+/** The list in the place of the reports, or of the drive, while a kind is chosen */
+function lay(yes) { listing = yes && !!on; document.body.classList.toggle("spots", listing); if (listing) document.getElementById("scroll").scrollTop = 0; fillList() }
+function fillList() {
+  if (!listing) { spots.replaceChildren(); return } const all = inSight(), T = TYPES[on], kind = on; spots.replaceChildren(el("ul", {}, ...all.slice(0, LONG).map(({ q, far }) => el("li", {}, el("button", { type: "button", onclick: () => pick(q, kind) }, el("span", {}, el("b", { textContent: q.name }), el("small", { textContent: [q.what, q.more].filter(Boolean).join(q.kind === "charge" ? "\n" : ", ") })), far === null ? "" : el("span", { className: "far", textContent: `${units.far(far)} ${units.mi}` }))))), all.length > LONG ? el("p", { className: "note", textContent: `${all.length - LONG} more. Zoom in to see them.` }) : "");
+}
+/** One of the list: the map goes there, and its card opens */
+function pick(q, kind) { if (ahead.phone.matches) ahead.low(true); ahead.pad(); card(q, kind, true); map.easeTo({ center: [q.lon, q.lat], zoom: Math.max(map.getZoom(), 14), duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 700 }) }
+const card = (q, kind, go) => ahead.bubble([q.lon, q.lat], [el("header", {}, el("div", {}, el("h2", { textContent: q.name }), el("div", { textContent: [q.what, q.more].filter(Boolean).join(q.kind === "charge" ? "\n" : ", "), style: "white-space:pre-line" }))), el("div", { className: "pills" }, el("button", { className: "pill", textContent: "Go here", onclick: () => planner.to(q, false) }), ...(planner.passing ? [el("button", { className: "pill", textContent: "Add as a stop", onclick: () => planner.to(q, true, TYPES[kind].stay) })] : []), el("a", { className: "pill", href: google(q), target: "_blank", rel: "noopener", textContent: "Google Maps" }))], go);
 async function look() {
   clearTimeout(timer); if (!on || document.body.classList.contains("guiding")) return; const kind = on, me = ++mine; if (map.getZoom() < (kind === "charge" ? 6 : 8)) { closer(kind); return }
   if (kind === "charge") { full = null; if (!shown.length) say("Looking…"); try { const all = await chargers.load(), b = map.getBounds().toArray().flat(), dx = (b[2] - b[0]) * .2, dy = (b[3] - b[1]) * .2; if (me !== mine) return; draw(all.filter(q => q.lon > b[0] - dx && q.lon < b[2] + dx && q.lat > b[1] - dy && q.lat < b[3] + dy), kind); count(kind) } catch { if (me === mine) say("The chargers could not be loaded.") } return }
@@ -91,7 +107,9 @@ async function look() {
   if (full?.kind === kind && !full.cut && meters(full.at, [c.lng, c.lat]) + far <= full.reach) { count(kind); return }   // already there
   const reach = far * 1.4; if (!shown.length) say("Looking…"); try { const a = await ask(url(kind, c.lng, c.lat, reach / 1000)); if (me !== mine) return; full = { kind, at: [c.lng, c.lat], reach, cut: (a.features?.length ?? 0) >= MOST }; const list = read(a); if (full.cut) { const edge = meters([c.lng, c.lat], a.features.at(-1).geometry.coordinates); if (edge >= far) { full.cut = false; full.reach = edge } } draw(list, kind); count(kind) } catch { if (me === mine) { draw([], kind); closer(kind) } }
 }
-function turn(kind) { on = on === kind ? null : kind; full = null; mine++; for (const k in buttons) buttons[k].setAttribute("aria-pressed", String(k === on)); draw([]); say(""); if (on) { if (ahead.phone.matches) { ahead.low(true); ahead.pad() } look() } }
+function turn(kind) { on = on === kind ? null : kind; full = null; mine++; for (const k in buttons) buttons[k].setAttribute("aria-pressed", String(k === on)); draw([]); say(""); lay(!!on); if (on) { if (ahead.phone.matches) ahead.low(true); look(); placed() } ahead.pad() }
+hooks.shown = which => lay(which === "all");   // a report, a drive or another page takes its place
+hooks.placed = () => fillList();
 const row = el("div", { id: "near", role: "group", ariaLabel: "Places on the map" }), fill = () => { for (const k in buttons) delete buttons[k]; row.replaceChildren(...kinds().map(k => buttons[k] = el("button", { type: "button", textContent: TYPES[k].name, ariaPressed: String(k === on), title: `Show ${TYPES[k].many} on the map`, onclick: () => turn(k) }))) }; fill();
 /** Another car: the chargers that fit it, or gas stations again */
 document.addEventListener("car", () => { fill(); if (on === "gas" || on === "charge") { const next = ahead.kept.electric ? "charge" : "gas"; if (on !== next) turn(next); else { draw([]); look() } } if (ahead.kept.electric) chargers.load().catch(() => {}) }); chargers.plug = () => ahead.kept.electric ? ahead.kept.plug : null; if (ahead.kept.electric) setTimeout(() => chargers.load().catch(() => {}), 4000);   // so that they are kept for a drive without a connection
@@ -99,7 +117,7 @@ document.getElementById("plan").after(row, note);
 map.on("moveend", () => { if (on) { clearTimeout(timer); timer = setTimeout(look, 450) } });
 const was = hooks.click; hooks.click = e => {
   if (document.body.classList.contains("guiding") || !map.getLayer("shops") || !shown.length) return was?.(e); const f = map.queryRenderedFeatures([[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]], { layers: ["shops"] })[0], q = f && shown[f.properties.i]; if (!q) return was?.(e);
-  setTimeout(() => ahead.bubble([q.lon, q.lat], [el("header", {}, el("div", {}, el("h2", { textContent: q.name }), el("div", { textContent: [q.what, q.more].filter(Boolean).join(q.kind === "charge" ? "\n" : ", "), style: "white-space:pre-line" }))), el("div", { className: "pills" }, el("button", { className: "pill", textContent: "Go here", onclick: () => planner.to(q, false) }), ...(planner.passing ? [el("button", { className: "pill", textContent: "Add as a stop", onclick: () => planner.to(q, true, TYPES[f.properties.kind].stay) })] : []), el("a", { className: "pill", href: google(q), target: "_blank", rel: "noopener", textContent: "Google Maps" }))])); return true;
+  setTimeout(() => card(q, f.properties.kind)); return true;
 };
 Object.assign(root.places, { load, named, ask, draw, turn, picture, get on() { return on } });
 dressed.push((under, night) => {

@@ -1,4 +1,4 @@
-// Live traffic on the page (traffic.js reads it): slow stretches as a thin line beside the road, on the side of their direction, and their delay in the times of drives and commutes
+// Live traffic on the page (traffic.js reads it): measured stretches as a thin line beside the road, on the side of their direction, and their delay in the times of drives and commutes
 "use strict";
 (root => {
 if (!root.ahead) return;
@@ -26,21 +26,21 @@ async function look() {
 }
 
 // ---- On the map
-const COLOR = night => ["match", ["get", "level"], 1, night ? "#ffd84d" : "#f5c400", 2, night ? "#ff8f2e" : "#f07800", night ? "#d8344e" : "#8b0f1a"], BESIDE = ["interpolate", ["linear"], ["zoom"], 5, 3.4, 12, 7.5, 16, 9];
+const COLOR = night => ["match", ["get", "level"], 0, night ? "#3fbf7f" : "#2e9e5b", 1, night ? "#ffd84d" : "#f5c400", 2, night ? "#ff8f2e" : "#f07800", night ? "#d8344e" : "#8b0f1a"], BESIDE = ["interpolate", ["linear"], ["zoom"], 5, 3.4, 12, 7.5, 16, 9];
 function draw() {
-  const a = on() ? list.filter(s => s.level) : [], data = a.length ? { type: "FeatureCollection", features: a.map(s => ({ type: "Feature", properties: { level: s.level, i: list.indexOf(s) }, geometry: { type: "LineString", coordinates: s.l } })) } : NONE; map.getSource?.("traffic")?.setData(data); said();
+  const a = on() ? list : [], data = a.length ? { type: "FeatureCollection", features: a.map((s, i) => ({ type: "Feature", properties: { level: s.level, i }, geometry: { type: "LineString", coordinates: s.l } })) } : NONE; map.getSource?.("traffic")?.setData(data); said();
 }
 function said() {
   const small = document.querySelector('#ways [data-k="traffic"]')?.parentElement.querySelector("small"); if (!small) return; const here = lines && map.getZoom() >= 5 ? measured(view()) : null, bad = here && T.ASK.some(([ids], i) => failed.has(i) && ids.some(id => here.has(id))), some = here && list.some(s => meet(s.box, view()));
-  const text = map.getZoom() < 5 ? "Zoom in to see it" : here && !here.size ? "Not measured here" : here && !some && bad ? "Could not be loaded" : "Slow parts of main roads"; if (text !== drawn) small.textContent = drawn = text;
+  const text = map.getZoom() < 5 ? "Zoom in to see it" : here && !here.size ? "Not measured here" : here && !some && bad ? "Could not be loaded" : "Main roads that are measured"; if (text !== drawn) small.textContent = drawn = text;
 }
 dressed.push((under, night) => {
   const before = map.getLayer("over-edge") ? "over-edge" : under; map.addSource("traffic", { type: "geojson", data: NONE }); const layout = { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "level"] };
   map.addLayer({ id: "traffic-edge", type: "line", source: "traffic", layout, paint: { "line-color": night ? "#0a1a2b" : "#fff", "line-width": WIDE(4.4, 7.4), "line-offset": BESIDE } }, before); map.addLayer({ id: "traffic", type: "line", source: "traffic", layout, paint: { "line-color": COLOR(night), "line-width": WIDE(2.8, 4.8), "line-offset": BESIDE } }, before); draw(); look();
 });
 const click = hooks.click; hooks.click = e => {
-  if (click?.(e)) return true; if (!map.getLayer("traffic")) return false; const near = n => [[e.point.x - n, e.point.y - n], [e.point.x + n, e.point.y + n]], f = map.queryRenderedFeatures(near(4), { layers: ["traffic"] })[0], s = f && list[f.properties.i]; if (!s || map.queryRenderedFeatures(near(2), { layers: ["worst", "points"] }).length) return false;
-  const by = T.who(s.state), more = Math.round(s.clear * (s.times - 1) / 60); bubble([e.lngLat.lng, e.lngLat.lat], [el("header", {}, el("div", {}, el("h2", { textContent: T.NAMES[s.level] + " traffic" }), el("div", { textContent: s.road }))), el("p", { textContent: `About ${units.limit(s.mph)} ${units.speed}${more >= 1 ? `, ${more} min longer than on a clear road` : ""}.` }), ...(s.est ? [el("p", { className: "soft", textContent: "Estimated: a sensor here is out." })] : []), el("p", {}, el("a", { href: by.page, target: "_blank", rel: "noopener", textContent: `${by.by}: ${ago(s.at)}` }))]); return "traffic";
+  if (click?.(e)) return true; if (!map.getLayer("traffic")) return false; const near = n => [[e.point.x - n, e.point.y - n], [e.point.x + n, e.point.y + n]], f = map.queryRenderedFeatures(near(4), { layers: ["traffic"] })[0], s = f && list[f.properties.i]; if (!s || map.queryRenderedFeatures(near(2), { layers: ["worst", "points"] }).length || !s.level && map.queryRenderedFeatures(near(2), { layers: ["lines", "guess"].filter(l => map.getLayer(l)) }).length) return false;
+  const by = T.who(s.state), more = Math.round(s.clear * (s.times - 1) / 60); bubble([e.lngLat.lng, e.lngLat.lat], [el("header", {}, el("div", {}, el("h2", { textContent: s.level ? T.NAMES[s.level] + " traffic" : "Traffic is moving" }), el("div", { textContent: s.road }))), el("p", { textContent: !s.level ? s.est ? "Not slow here." : "Measured here, and not slow." : `About ${units.limit(s.mph)} ${units.speed}${more >= 1 ? `, ${more} min longer than on a clear road` : ""}.` }), ...(s.est ? [el("p", { className: "soft", textContent: "Estimated: a sensor here is out." })] : []), el("p", {}, el("a", { href: by.page, target: "_blank", rel: "noopener", textContent: `${by.by}: ${ago(s.at)}` }))]); return "traffic";
 };
 let timer; const soon = () => { clearTimeout(timer); timer = setTimeout(look, 600) }; map.on("moveend", soon); hooks.trafficked = () => { draw(); look() }; setInterval(() => { if (list.length) fresh(); look() }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) soon() }); addEventListener("online", soon);
 root.jams = { want, get list() { return list }, get failed() { return failed.size } };
