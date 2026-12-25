@@ -37,7 +37,7 @@ function caChains(file) {
   return file.data.map(d => d.cc).flatMap(c => {
     const s = c.statusData, l = c.location, level = Object.keys(CHAINS).indexOf(s.status) + 1, closed = /closed/i.test(s.status), p = place(l.longitude, l.latitude); if (!p || !level && !closed || c.inService !== "true") return [];
     const near = [known(l.locationName), known(l.nearbyPlace) && "near " + l.nearbyPlace].filter(Boolean).join(", ");
-    return [{ id: "ca-cc-" + c.index, src: "CA", kind: closed ? "closed" : "chains", level: closed ? 1 : level, road: caRoad(l.route, l.routeSuffix), title: closed ? "Road closed" : CHAINS[s.status][0], text: `${closed ? "" : CHAINS[s.status][1] + " "}${high(near)}${WAY[l.direction] ? `, ${WAY[l.direction]}` : ""}.`, at: local(s.statusTimestamp?.statusDate, s.statusTimestamp?.statusTime, "America/Los_Angeles"), from: null, until: null, p }];
+    return [{ id: "ca-cc-" + c.index, src: "CA", kind: closed ? "closed" : "chains", level: closed ? 1 : level, road: caRoad(l.route, l.routeSuffix), title: closed ? "Road closed" : CHAINS[s.status][0].replace("R-", "R\u2011"), text: `${closed ? "" : CHAINS[s.status][1] + " "}${high(near)}${WAY[l.direction] ? `, ${WAY[l.direction]}` : ""}.`, at: local(s.statusTimestamp?.statusDate, s.statusTimestamp?.statusTime, "America/Los_Angeles"), from: null, until: null, p }];
   });
 }
 const THROUGH = /^(Mainline|Conventional Hwy|Tunnels|Toll Bridge|Connector)/, epoch = s => +s ? +s * 1000 : null;
