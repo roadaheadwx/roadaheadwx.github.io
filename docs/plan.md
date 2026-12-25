@@ -190,14 +190,21 @@ A danger of its own on drives and commutes (drive.js: `blowing`, `drifts`), as i
 - "Blowing snow possible": our estimate elsewhere. At least an inch of snow in the last 48 hours that has not thawed or been rained on, and wind 3 mph above what moves it: 17 mph in the cold to 22 near freezing (averages for dry and wet snow, Li and Pomeroy 1997). Level 2 from 10 mph more, never 3. The margins and the inch are our own choice and not compared with reports. It knows neither shelter nor open country, nor old snow.
 - Later: High Route's spot forecast and routes. Its backup.js is the same file.
 
+## Electric cars
+
+"Your car: Electric" in the menu of the layers puts fast chargers in the place of gas stations: the button on the map, the stops ahead in guidance and the search. A plug can be chosen. `chargers.js` reads `chargers.json`, made with `chargersmake.js` from the list of the Alternative Fuels Data Center (US and Canada, December 25, 2026; free for any purpose). Only public fast chargers; not whether one is free or broken. To renew the list by itself, the website's job needs a free key of developer.nlr.gov. The file loads only for an electric car, and is then kept for use without a connection.
+
 ## Live traffic
 
 Travel times and speeds that states measure on main roads, shown as slow stretches beside the road and counted in drives, guidance and commutes that begin within the hour, for what one reaches within two.
 - `traffic.js` reads the sources and works out how many times as long as on a clear road each stretch takes; `jams.js` is the layer and asks, every 3 minutes at most, only what is in view or on a drive. `D.plan` puts the delays into `p.sec`; without traffic it is null and all is as before. Only slow stretches change the time.
-- Slow from 1.3 times, very slow from 1.75, nearly stopped from 2.5. At a sensor 48 mph and more is no slowdown. Values older than 20 minutes are left out.
+- Slow from 1.3 times, very slow from 1.75, nearly stopped from 2.5. At a sensor 48 mph and more is no slowdown. Values older than 25 minutes are left out.
 - `corridors.json`: the lines of the roads by direction, and which stretch each travel time or sensor stands for. `worker/corridors.js` makes it from saved answers; a stretch whose length or time does not fit its line is left out.
-- On: Iowa (sensors) and Orange County, California (travel times), asked by the page itself.
-- Through the server job, on since December 25, 2026: Colorado (travel times), Utah (minutes on signs), Oregon (sensors). `worker/build.sh OUT` writes the file of the Cloudflare Worker `roadahead-traffic`; its secrets are KEY_COLORADO, KEY_UTAH, KEY_OREGON, KEY_WASHINGTON. They are on in `READY` in traffic.js and raise `APP` in sw.js.
+- Iowa (sensors) is asked by the page itself.
+- California (Caltrans PeMS, averages of 5 minutes, about 10 minutes old) and Minnesota (MnDOT, every 30 seconds) need no key, but a page may not read them: the server job hands them out at `/ca` and `/mn`. California fills in a value where a sensor is out, around Los Angeles often one number for many stations; by the user's choice these count, marked as estimated, where no working sensor is within a mile.
+- Ohio, through the server job (KEY_OHIO, in a header): signs with the miles and minutes to a road, counted from the sign. Its list of travel delays was empty on December 25 and is not used.
+- Not open: Wisconsin (travel times; WisDOT must consent in writing), Massachusetts (form), Utah's sensors (account at udot.iteris-pems.com), Texas (agencies only), Nevada (no keys now). No speeds or times: Arizona, Georgia, New York, North Carolina, Louisiana, Connecticut, Ontario.
+- Through the server job, on since December 25, 2026: Colorado (travel times), Utah (minutes on signs), Oregon (sensors). `worker/build.sh OUT` writes the file of the Cloudflare Worker `roadahead-traffic`; its secrets are KEY_COLORADO, KEY_UTAH, KEY_OREGON, KEY_WASHINGTON, KEY_OHIO. They are on in `READY` in traffic.js and raise `APP` in sw.js.
 - Washington, through the server job (KEY_WASHINGTON): 56 travel times on I-5, I-405, I-90, SR 167, SR 520 and SR 14, in whole minutes. Left out: carpool and express lanes, and times over several roads. Its 1,481 sensors only say wide open to stop and go, not a speed, and are not used. Idaho, Alberta and Alaska publish no speeds or times.
 - Terms: Caltrans allows copies. The pages of the others that could be read state no rule for this data.
 - A second source for other roads could be asked only where `T.of` and `measured` have nothing fresh.
