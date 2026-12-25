@@ -110,7 +110,7 @@ if sys.argv[3] == "offline":
     page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
 else:
     # A drive on the phone, then the car takes it over
-    page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)"); check("a route is found", until("!!planner.drive.routes[0]", 60))
+    page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)"); check("a route is found", until("!!planner.drive.routes[0]", 60), str(page("JSON.stringify([planner.busy,planner.problem])")))
     way = drive()
     adb("logcat", "-c"); shell(f"am start -W -n {APP}/.CarTrial"); time.sleep(12); look("car-handed")
     check("the drive goes on in the car", until("!!guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
