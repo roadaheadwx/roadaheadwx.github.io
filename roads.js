@@ -27,9 +27,9 @@ function merged(list) { const by = new Map(); for (const r of list) { const k = 
 // ---- California (Caltrans): chain controls and lane closures, a file for each district
 /** California's levels, each with who may go without chains, so that the order is plain. dot.ca.gov/travel/winter-driving-tips/chain-controls */
 const CHAINS = {
-  "R-1": ["Snow tires or chains (R-1)", "Level 1 of 3, the mildest. Cars and light trucks under 6,000 pounds can go without chains if they have snow tires, but must carry chains. Towing: chains required."],
-  "R-2": ["Chains, or AWD with snow tires (R-2)", "Level 2 of 3. Two-wheel drives need chains, even with snow tires. Only four- and all-wheel drives with snow tires on all wheels can go without, but must carry chains. Towing: chains required."],
-  "R-3": ["Chains on every vehicle (R-3)", "Level 3 of 3, the strictest. Every vehicle needs chains, without exceptions."] };
+  "R-1": ["Snow tires or chains (R-1)", "Cars and light trucks under 6,000 pounds can go without chains if they have snow tires, but must carry chains. Towing: chains required."],
+  "R-2": ["Chains, or AWD with snow tires (R-2)", "Two-wheel drives need chains, even with snow tires. Only four- and all-wheel drives with snow tires on all wheels can go without, but must carry chains. Towing: chains required."],
+  "R-3": ["Chains on every vehicle (R-3)", "Every vehicle needs chains, without exceptions."] };
 const WAY = { North: "northbound", South: "southbound", East: "eastbound", West: "westbound" };
 const caRoad = (route, suffix) => route + (suffix || ""), known = s => !s || s === "Not Reported" ? "" : tidy(s);
 const tidy = s => { s = s.replace(/\s*_[\s_]*_.*$/, "").replace(/_+/g, " ").replace(/\s+/g, " ").trim(); return /[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s(\/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Sr|Us) (?=\d)/g, m => m.toUpperCase()) };   // some names carry a row of underscores and codes, some are all capitals
