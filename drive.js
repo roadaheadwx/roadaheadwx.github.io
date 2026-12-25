@@ -46,6 +46,8 @@ const timeAt = (r, p, d) => p.start + secs(r, p, d) * 1000 + p.stops.reduce((s, 
 function placeAt(r, p, t) { let left = t - p.start; if (left <= 0) return 0; for (const q of p.stops) { const at = secs(r, p, q.d) * 1000; if (left <= at) break; if (left <= at + q.stay) return q.d; left -= q.stay } const sec = p.sec ?? r.sec, i = seek(sec, left / 1000), n = sec[i + 1] - sec[i]; return Math.min(r.length, r.cum[i] + (n ? Math.min(1, (left / 1000 - sec[i]) / n) : 0) * (r.cum[i + 1] - r.cum[i])) }
 
 // ---- The forecast: some places on the way, more where the road climbs, then what it is like when one is there
+/** The same trip in Google Maps, with the traffic there: from where one is if the drive begins there. It chooses the way itself, by the stops and the points that the route was pulled to */
+const google = places => { const at = p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, mid = places.slice(1, -1).map(at).join("|"); return "https://www.google.com/maps/dir/?" + new URLSearchParams({ api: 1, ...(places[0].me ? {} : { origin: at(places[0]) }), destination: at(places.at(-1)), ...(mid ? { waypoints: mid } : {}), travelmode: "driving" }) };
 /** Heights every so often: the question, and the list for trip.places */
 const heightGap = r => Math.max(400, r.length / 900); const heightList = r => { const g = heightGap(r), out = []; for (let d = 0; d < r.length; d += g) out.push(d); out.push(r.length); return out.map(d => { const s = spot(r, d); return { lat: s.lat, lon: s.lon, d, h: null } }) };
 const heightAsk = list => ({ shape: list.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5) })) });
@@ -134,5 +136,5 @@ function starts(r, stays, all, times) { return times.map(t => { const p = plan(r
 
 /** What the driver is told of on the way: what is serious, and all that hides the road or lies on it */
 const warned = list => list.filter(q => q.level >= 2 || ["ice", "snow", "blow", "fog", "chains", "surface"].includes(q.kind)), called = q => q.kind === "fog" ? `${q.title}, low visibility` : q.guess ? "Snow or ice possible on the road" : q.title;
-root.drive = { warned, called, HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, read, readAll, closest, spot, part, plan, retime, secs, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
+root.drive = { warned, called, HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, google, read, readAll, closest, spot, part, plan, retime, secs, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
 })(globalThis);

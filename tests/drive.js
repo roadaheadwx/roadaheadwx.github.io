@@ -1,5 +1,8 @@
 "use strict"; const fs = require("fs"), assert = require("assert"); for (const f of ["units", "forecast", "trip", "roads", "melt", "drive", "nav", "back"]) require(`../${f}.js`);
 const D = drive, H = 36e5, M = 1609.344, answer = JSON.parse(fs.readFileSync(__dirname + "/route.json", "utf8")), [r, other] = D.readAll(answer), T0 = Date.parse("2026-12-24T18:00:00Z");
+// The same trip in Google Maps
+{ const q = p => Object.fromEntries(new URL(D.google(p)).searchParams), a = { lat: 39.739212, lon: -104.99 }, b = { lat: 39.6, lon: -106.5 }, c = { lat: 39.5, lon: -105.8, via: true };
+  assert.deepEqual(q([a, b]), { api: "1", origin: "39.73921,-104.99000", destination: "39.60000,-106.50000", travelmode: "driving" }); assert.deepEqual(q([{ ...a, me: true }, c, a, b]), { api: "1", destination: "39.60000,-106.50000", waypoints: "39.50000,-105.80000|39.73921,-104.99000", travelmode: "driving" }) }
 // The route
 assert.equal(D.encode(D.decode(answer.trip.legs[0].shape)), answer.trip.legs[0].shape); assert(Math.abs(r.length / M - answer.trip.summary.length) < .5); assert(Math.abs(r.time - answer.trip.summary.time) < 30); assert.equal(r.title, "I-90, SR-970, US-2"); assert(/Stevens|US-2/.test(other.title)); assert(r.sec.every((v, i) => !i || v >= r.sec[i - 1]));
 // Times, with a stop
