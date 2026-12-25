@@ -25,14 +25,19 @@ const FORMAT = {}; function local(day, clock, zone) { const t = Date.parse(`${da
 function merged(list) { const by = new Map(); for (const r of list) { const k = [r.kind, r.level, r.road, r.title, r.text].join("|"), was = by.get(k); if (!was) by.set(k, r); else if (was.l && r.l) was.l.push(...r.l); else if (was.p && r.l) { delete was.p; was.l = r.l } } return [...by.values()] }
 
 // ---- California (Caltrans): chain controls and lane closures, a file for each district
-const CHAINS = { "R-1": "Chains or snow tires required.", "R-2": "Chains required, except for four- and all-wheel drives with snow tires on all wheels.", "R-3": "Chains required on every vehicle, without exceptions." }, WAY = { North: "northbound", South: "southbound", East: "eastbound", West: "westbound" };
+/** California's levels, each with who may go without chains, so that the order is plain. dot.ca.gov/travel/winter-driving-tips/chain-controls */
+const CHAINS = {
+  "R-1": ["Snow tires or chains (R-1)", "Level 1 of 3, the mildest. Cars and light trucks under 6,000 pounds can go without chains if they have snow tires, but must carry chains. Towing: chains required."],
+  "R-2": ["Chains, or AWD with snow tires (R-2)", "Level 2 of 3. Two-wheel drives need chains, even with snow tires. Only four- and all-wheel drives with snow tires on all wheels can go without, but must carry chains. Towing: chains required."],
+  "R-3": ["Chains on every vehicle (R-3)", "Level 3 of 3, the strictest. Every vehicle needs chains, without exceptions."] };
+const WAY = { North: "northbound", South: "southbound", East: "eastbound", West: "westbound" };
 const caRoad = (route, suffix) => route + (suffix || ""), known = s => !s || s === "Not Reported" ? "" : tidy(s);
 const tidy = s => { s = s.replace(/\s*_[\s_]*_.*$/, "").replace(/_+/g, " ").replace(/\s+/g, " ").trim(); return /[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s(\/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\b(Sr|Us) (?=\d)/g, m => m.toUpperCase()) };   // some names carry a row of underscores and codes, some are all capitals
 function caChains(file) {
   return file.data.map(d => d.cc).flatMap(c => {
     const s = c.statusData, l = c.location, level = Object.keys(CHAINS).indexOf(s.status) + 1, closed = /closed/i.test(s.status), p = place(l.longitude, l.latitude); if (!p || !level && !closed || c.inService !== "true") return [];
     const near = [known(l.locationName), known(l.nearbyPlace) && "near " + l.nearbyPlace].filter(Boolean).join(", ");
-    return [{ id: "ca-cc-" + c.index, src: "CA", kind: closed ? "closed" : "chains", level: closed ? 1 : level, road: caRoad(l.route, l.routeSuffix), title: closed ? "Road closed" : `Chain controls, ${s.status}`, text: `${closed ? "" : CHAINS[s.status] + " "}${high(near)}${WAY[l.direction] ? `, ${WAY[l.direction]}` : ""}.`, at: local(s.statusTimestamp?.statusDate, s.statusTimestamp?.statusTime, "America/Los_Angeles"), from: null, until: null, p }];
+    return [{ id: "ca-cc-" + c.index, src: "CA", kind: closed ? "closed" : "chains", level: closed ? 1 : level, road: caRoad(l.route, l.routeSuffix), title: closed ? "Road closed" : CHAINS[s.status][0], text: `${closed ? "" : CHAINS[s.status][1] + " "}${high(near)}${WAY[l.direction] ? `, ${WAY[l.direction]}` : ""}.`, at: local(s.statusTimestamp?.statusDate, s.statusTimestamp?.statusTime, "America/Los_Angeles"), from: null, until: null, p }];
   });
 }
 const THROUGH = /^(Mainline|Conventional Hwy|Tunnels|Toll Bridge|Connector)/, epoch = s => +s ? +s * 1000 : null;
