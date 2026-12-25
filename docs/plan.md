@@ -179,7 +179,7 @@ Limits known:
 
 - `Areas.java` downloads the map and the roads of a state or province (checked by their SHA-256) and reads single tiles from the map. `regions.js` is its window. `roadwork.js` and `roadnet.js` find routes in the roads, across borders of downloaded regions, with stops, closures, turn restrictions and rerouting.
 - Compared with the server on 41 drives in Washington, Idaho and California: half of them at least 91% the same way, the times about 10% shorter, no length more than 8% longer where all states of the way were there. Left out: turn restrictions over a way in between, about 15% of all in Washington.
-- Android Auto: `CarApp`, `CarMap` (the page on the car's display, `#car`, `car.js`), `CarScreens` (lists and directions as the car wants them). A drive moves between phone and car. Tried with a stand-in for the car in the emulator (`android/trial/`), never in a car. Android Auto shows apps from outside Google Play only with "Unknown sources" on, in its developer settings.
+- Android Auto: `CarApp`, `CarMap` (the page on the car's display, `#car`, `car.js`), `CarScreens` (lists and directions as the car wants them). A drive moves between phone and car. Tried with a stand-in for the car in the emulator (`android/trial/`), never in a car. In a car, Android Auto runs apps built with this library only when they come from Google Play (an internal test is enough, without review); its "Unknown sources" setting does not apply to them: https://developer.android.com/training/cars/testing
 - Sync: `sync.js` and `syncing.js`, the server is `worker/sync.js` (Cloudflare Worker `roadahead-sync`, D1 database bound as `DB`). The button shows once the server answers.
 - Not built: the forecast of a whole state offline.
 
