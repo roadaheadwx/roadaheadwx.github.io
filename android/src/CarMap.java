@@ -135,7 +135,7 @@ final class CarMap extends Page implements SurfaceCallback {
     /** The car was left: a drive that is on goes back to the phone if the app is open there */
     void end() {
         if (on == this) on = null;
-        if (driving && Main.phone != null && web != null) { run("window.guide?.hand()"); main.postDelayed(this::finish, 4000); } else finish();
+        if (driving && Main.phone != null && web != null) { run("window.guide?.hand()"); main.postDelayed(this::finish, 20000); } else finish();   // it ends as soon as the page has written the drive down ("handed"); a busy phone needs more than a few seconds, and ending sooner loses the drive
     }
     private void finish() {
         if (web == null) return;
