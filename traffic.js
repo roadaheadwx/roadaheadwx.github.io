@@ -21,7 +21,7 @@ function OR(file) {   // each lane by itself. The fastest counts, as in a jam al
 }
 const READ = { CO, UT, CA, IA, OR }, IOWA = "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Sensors_View/FeatureServer/0/query?where=link_ownership%3D%27NORMAL%27&outFields=detector_id,total_count,avg_speed,status,EditDate&returnGeometry=false&f=json", ORANGE = "https://cwwp2.dot.ca.gov/data/d12/tt/ttStatusD12.json", SERVER = "https://roadahead-traffic.snowstakeofficial.workers.dev/";
 /** What the page asks: the open sources themselves, and the Worker for the rest. [states, address, reader] */
-const READY = ["IA", "CA"];   // the states that are on; CO, UT and OR join once the Worker answers
+const READY = ["CA", "CO", "IA", "OR", "UT"];   // the states that are on
 const ASK = [[["IA"], IOWA, IA], [["CA"], ORANGE, CA], [["CO", "UT", "OR"], SERVER, f => f.now]];
 
 // ---- The lines
