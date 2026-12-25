@@ -62,6 +62,7 @@ check("the map goes up under the status bar", page("document.body.classList.cont
 check("the buttons keep clear of it", page("document.querySelector('.maplibregl-ctrl-top-right').getBoundingClientRect().top>=+RoadAheadApp.room().split(',')[0]") is True)
 shell("settings put secure immersive_mode_confirmations confirmed")   # without Android's own hint over the first full screen
 tall = page("innerHeight"); page("ahead.bare(true)"); time.sleep(3); look("full"); check("full screen shows only the map", page("getComputedStyle(document.getElementById('panel')).display==='none'") is True and page("innerHeight") >= tall, f"{tall} {page('innerHeight')}")
+if "ImmersiveModeConfirmation" in front(): shell("input keyevent 4"); time.sleep(2)   # the hint came all the same: Back closes only it
 shell("input keyevent 4"); time.sleep(3); check("Back leaves full screen", page("!document.body.classList.contains('bare')&&+RoadAheadApp.room().split(',')[0]>10") is True and APP in front(), front())
 
 def drive():
