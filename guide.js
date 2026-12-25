@@ -105,7 +105,7 @@ async function seek(kind) {
 }
 function rows() {
   const n = s.near, d = s.f.state.d, top = e.stops.querySelector("ul")?.scrollTop ?? 0; if (n && n.r !== s.r) { n.r = s.r; n.list = places.beside(s.r, d, n.list) } const list = (n?.list ?? []).filter(q => q.d > d + 300).slice(0, 15), min = q => Math.round((D.secs(s.r, s.plan, q.d) - D.secs(s.r, s.plan, d)) / 60), T = places.TYPES;
-  e.stops.replaceChildren(el("div", { className: "kinds" }, ...Object.entries(T).map(([k, v]) => { const b = el("button", { ariaPressed: String(n?.kind === k), onclick: () => seek(k) }, el("img", { src: places.picture(k), alt: "" }), v.name); return b })),
+  e.stops.replaceChildren(el("div", { className: "kinds" }, ...places.kinds().map(k => { const v = T[k]; const b = el("button", { ariaPressed: String(n?.kind === k), onclick: () => seek(k) }, el("img", { src: places.picture(k), alt: "" }), v.name); return b })),
     ...(list.length ? [el("ul", {}, ...list.map(q => el("li", {}, el("button", { onclick: () => stopAt(q, T[n.kind].stay) }, el("span", {}, el("b", { textContent: q.name }), el("small", { textContent: [q.what, q.off < 250 ? q.what ? "on the route" : "On the route" : `${nav.shown(q.off)} off the route`].filter(Boolean).join(", ") })), el("span", { className: "far" }, el("b", { textContent: nav.shown(q.d - d) }), el("small", { textContent: min(q) ? lasts(min(q) * 60) : "" }))))))] : []), ...(n && (n.busy || !list.length) ? [el("p", { role: "status", textContent: n.busy ? "Looking ahead…" : n.trouble || `No ${T[n.kind].many} found near the route ahead.` })] : [])); const ul = e.stops.querySelector("ul"); if (ul) ul.scrollTop = top;
 }
 /** The way from here with other stops: list: the places still ahead */

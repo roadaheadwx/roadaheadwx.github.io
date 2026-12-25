@@ -3,6 +3,7 @@
 (root => {
 const TYPES = {
   gas: { name: "Gas", many: "gas stations", one: "gas station", stay: 10, tags: ["amenity:fuel"], words: /^(gas|gas ?stations?|fuel|petrol)$/ },
+  charge: { name: "Charging", many: "fast chargers", one: "fast charger", stay: 30, tags: [], words: /^(charging|chargers?|charging ?stations?|ev|ev charging|(ev|fast) ?chargers?|superchargers?)$/ },   // chargers.js has these
   food: { name: "Food", many: "places to eat", one: "place to eat", stay: 30, tags: ["amenity:restaurant", "amenity:fast_food", "amenity:cafe"], words: /^(food|restaurants?|places to eat|fast food|cafes?|coffee)$/ },
   store: { name: "Groceries", many: "grocery stores", one: "grocery store", stay: 20, tags: ["shop:supermarket", "shop:grocery", "shop:general"], words: /^(groceries|grocery|grocery ?stores?|supermarkets?)$/ },
   bed: { name: "Hotels", many: "hotels", one: "hotel", stay: 0, tags: ["tourism:hotel", "tourism:motel", "tourism:guest_house", "tourism:hostel"], words: /^(hotels?|motels?|lodging|places to stay)$/ },
@@ -10,11 +11,13 @@ const TYPES = {
 const WHAT = { fuel: "Gas station", restaurant: "Restaurant", fast_food: "Fast food", cafe: "Cafe", bar: "Bar", pub: "Pub", supermarket: "Grocery store", grocery: "Grocery store", general: "General store", convenience: "Convenience store", hotel: "Hotel", motel: "Motel", guest_house: "Guest house", hostel: "Hostel", charging_station: "Charging station", pharmacy: "Pharmacy", hospital: "Hospital", camp_site: "Campground" };
 const MOST = 50, NEAR = 1600, FAR = 200, PART = 12, ENOUGH = 10, TILES = 260, Z = 14, RAD = Math.PI / 180;   // along a route: places up to NEAR meters beside it, looked for in parts of PART km until there are ENOUGH, or after FAR km or so many TILES
 const meters = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2 * RAD), b[1] - a[1]) * RAD * 6371008.8;
+/** The kinds to choose from: chargers in the place of gas stations for an electric car */
+const kinds = () => Object.keys(TYPES).filter(k => k !== (root.ahead?.kept.electric ? "gas" : "charge"));
 /** The kind that the words of a search mean, or null */
 const wanted = text => Object.keys(TYPES).find(k => TYPES[k].words.test(text.trim().toLowerCase())) ?? null;
 const url = (kind, lon, lat, km) => `https://photon.komoot.io/reverse?${new URLSearchParams([["lat", lat.toFixed(3)], ["lon", lon.toFixed(3)], ["radius", Math.max(1, Math.ceil(km))], ["limit", MOST], ["lang", "en"], ...TYPES[kind].tags.map(t => ["osm_tag", t])])}`;
 /** Google Maps, looking for the name right there: its page of the place, or a list with it at the top. The documented form of the link has no room for a position; with it in the words, Google looks around the reader instead */
-const google = q => `https://www.google.com/maps/search/${encodeURIComponent(q.name)}/@${q.lat.toFixed(5)},${q.lon.toFixed(5)},18z`;
+const google = q => `https://www.google.com/maps/search/${encodeURIComponent(q.find ?? q.name)}/@${q.lat.toFixed(5)},${q.lon.toFixed(5)},18z`;
 /** The answer as places; the same one twice, as a point and as a building, is one */
 function read(answer) {
   const out = []; for (const f of answer.features ?? []) { const p = f.properties, [lon, lat] = f.geometry.coordinates, street = p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street, what = WHAT[p.osm_value] ?? "", name = p.name ?? (what || street || "Place"); if (out.some(q => q.name === name && meters([q.lon, q.lat], [lon, lat]) < 150)) continue; out.push({ name, what: what === name ? "" : what, more: [street, p.city ?? p.county].filter(v => v && v !== name).join(", "), lon, lat }) }
@@ -25,10 +28,10 @@ function beside(r, d, list, most = NEAR) {
   const out = []; for (const q of list) { let best = null; const c = Math.cos(q.lat * RAD); for (let i = 0; i < r.shape.length - 1; i++) { if (r.cum[i + 1] < d) continue; const a = r.shape[i], b = r.shape[i + 1], ux = (b[0] - a[0]) * c, uy = b[1] - a[1], px = (q.lon - a[0]) * c, py = q.lat - a[1], n = ux * ux + uy * uy, f = n ? Math.min(1, Math.max(0, (px * ux + py * uy) / n)) : 0, off = Math.hypot(px - f * ux, py - f * uy) * RAD * 6371008.8; if (off <= most && (!best || off < best.off - (r.cum[i] - best.d < 2000 ? 0 : 100))) best = { off, d: r.cum[i] + f * (r.cum[i + 1] - r.cum[i]) } } if (best && best.d > d + 400 && !out.some(o => o.name === q.name && meters([o.lon, o.lat], [q.lon, q.lat]) < 150)) out.push({ ...q, ...best }) }
   return out.sort((a, b) => a.d - b.d);
 }
-/** The handiest of them: at most 3 in each 10 km, the closest to the road first, and none far off it where one is right beside it */
+/** The handiest of them: at most 3 in each 10 km, the closest to the road first, and none far off it where one is right beside it. Of chargers, a strong one may be farther off */
 function handy(list, d) {
   const parts = new Map(); for (const q of list) { const k = Math.floor((q.d - d) / 1e4); parts.has(k) ? parts.get(k).push(q) : parts.set(k, [q]) }
-  return [...parts.values()].flatMap(l => { const near = l.filter(q => q.off <= 600); return (near.length ? near : l).sort((a, b) => a.off - b.off).slice(0, 3) }).sort((a, b) => a.d - b.d);
+  return [...parts.values()].flatMap(l => { const near = l.filter(q => q.off <= 600 && q.kind !== "charge"), far = q => q.off - Math.min(250, q.kw ?? 0) * 8; return (near.length ? near : l).sort((a, b) => far(a) - far(b)).slice(0, 3) }).sort((a, b) => a.d - b.d);
 }
 const tileAt = (lon, lat) => { const n = 2 ** Z; return [(lon + 180) / 360 * n, (1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n] };
 const LOOK = Object.fromEntries(Object.entries(TYPES).flatMap(([k, t]) => t.tags.map(q => [q.split(":")[1], k])));
@@ -48,16 +51,18 @@ function tilesBy(r, a, b) {
 }
 /** What comes along the route after d. load("x/y") → the places of a tile; more(list) is told of each part as it comes. Throws where nothing could be read */
 async function along(kind, r, d, load, more) {
+  if (kind === "charge") { const list = handy(beside(r, d, root.chargers.close(r, d, await root.chargers.load()), 3200), d); more?.(list); return list }
   const all = [], seen = new Set(); let good = 0, found = []; for (let a = d; a < Math.min(r.length, d + FAR * 1000) && seen.size < TILES; a += PART * 1000) {
     const want = tilesBy(r, a, Math.min(r.length, a + PART * 1000)).filter(t => !seen.has(t)); want.forEach(t => seen.add(t)); const got = await Promise.allSettled(want.map(load)); for (const g of got) if (g.status === "fulfilled") { good++; all.push(...g.value.filter(q => q.kind === kind)) } if (!good && a > d) break; found = handy(beside(r, d, all), d); more?.(found); if (found.length >= ENOUGH) break }
   if (!good) throw Error("not found"); return found;
 }
-root.places = { TYPES, WHAT, MOST, wanted, url, google, read, beside, handy, along, inTile, tilesBy, tileAt };
+root.places = { TYPES, kinds, WHAT, MOST, wanted, url, google, read, beside, handy, along, inTile, tilesBy, tileAt };
 if (!root.ahead) return;
 
 // ---- On the map: every place of one kind in view
 const { map, hooks, dressed, el } = ahead, EMPTY = { type: "FeatureCollection", features: [] }, GLYPH = {
   gas: '<path fill="#fff" d="M7 19V6.5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 14 6.5V19zM8.6 6.8v3.4h3.8V6.8z" fill-rule="evenodd"/><path fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" d="M14 12h1.2v4.2a1.2 1.2 0 0 0 2.4 0V9L15.8 7"/>',
+  charge: '<path fill="#fff" d="M13.2 4.5 7 13h4.2l-1 6.5L16.8 10.8h-4.4z"/>',
   food: '<path fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M7.5 5.5v4a1.8 1.8 0 0 0 3.6 0v-4M9.3 5.5v13M15.8 18.5v-13c-1.7 1-2.3 3.5-2.1 6.5h2.1"/>',
   store: '<path fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M5.5 6.5h2l1.7 7.5h7l1.5-5.5H8.2"/><circle cx="10" cy="17" r="1.3" fill="#fff"/><circle cx="15.5" cy="17" r="1.3" fill="#fff"/>',
   bed: '<path fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M5.5 7v10M5.5 14.5h13V17M18.5 14.5v-2a2 2 0 0 0-2-2H10v4"/><circle cx="7.9" cy="11.5" r="1.2" fill="#fff"/>' };
@@ -78,7 +83,8 @@ let on = null, shown = [], full = null, mine = 0, timer; const buttons = {}, not
 const draw = (list, kind) => { shown = list; map.getSource("shops")?.setData({ type: "FeatureCollection", features: list.map((q, i) => ({ type: "Feature", properties: { i, kind, name: q.name }, geometry: { type: "Point", coordinates: [q.lon, q.lat] } })) }) };
 const count = kind => { const b = map.getBounds(), n = shown.filter(q => b.contains([q.lon, q.lat])).length, { many, one } = TYPES[kind]; say(full?.cut ? `The ${MOST} nearest ${many}. Zoom in for more.` : n ? `${n} ${n === 1 ? one : many} in view` : `No ${many} in view`) };
 async function look() {
-  clearTimeout(timer); if (!on || document.body.classList.contains("guiding")) return; const kind = on, me = ++mine; if (map.getZoom() < 8) { closer(kind); return }
+  clearTimeout(timer); if (!on || document.body.classList.contains("guiding")) return; const kind = on, me = ++mine; if (map.getZoom() < (kind === "charge" ? 6 : 8)) { closer(kind); return }
+  if (kind === "charge") { full = null; if (!shown.length) say("Looking…"); try { const all = await chargers.load(), b = map.getBounds().toArray().flat(), dx = (b[2] - b[0]) * .2, dy = (b[3] - b[1]) * .2; if (me !== mine) return; draw(all.filter(q => q.lon > b[0] - dx && q.lon < b[2] + dx && q.lat > b[1] - dy && q.lat < b[3] + dy), kind); count(kind) } catch { if (me === mine) say("The chargers could not be loaded.") } return }
   const list = inView(); if (list) { full = null; let left = list.length, bad = 0, all = [], soon = null; const put = () => { soon = null; if (me !== mine) return; draw(single(all), kind); if (left && !shown.length) say("Looking…"); else count(kind) };
     if (!shown.length) say("Looking…"); await Promise.all(list.map(t => load(t).then(l => { all.push(...l.filter(q => q.kind === kind)) }, () => { bad++ }).finally(() => { left--; if (!left) clearTimeout(soon); soon = left ? soon ?? setTimeout(put, 300) : null }))); if (me !== mine) return; put(); if (bad && !all.length) say(navigator.onLine ? "The search does not answer right now." : `Finding ${TYPES[kind].many} here needs a connection.`); return }
   const c = map.getCenter(), b = map.getBounds(), far = Math.max(...[[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()], [b.getWest(), b.getNorth()], [b.getEast(), b.getSouth()]].map(q => meters([c.lng, c.lat], q)));
@@ -86,11 +92,14 @@ async function look() {
   const reach = far * 1.4; if (!shown.length) say("Looking…"); try { const a = await ask(url(kind, c.lng, c.lat, reach / 1000)); if (me !== mine) return; full = { kind, at: [c.lng, c.lat], reach, cut: (a.features?.length ?? 0) >= MOST }; const list = read(a); if (full.cut) { const edge = meters([c.lng, c.lat], a.features.at(-1).geometry.coordinates); if (edge >= far) { full.cut = false; full.reach = edge } } draw(list, kind); count(kind) } catch { if (me === mine) { draw([], kind); closer(kind) } }
 }
 function turn(kind) { on = on === kind ? null : kind; full = null; mine++; for (const k in buttons) buttons[k].setAttribute("aria-pressed", String(k === on)); draw([]); say(""); if (on) { if (ahead.phone.matches) { ahead.low(true); ahead.pad() } look() } }
-const row = el("div", { id: "near", role: "group", ariaLabel: "Places on the map" }, ...Object.entries(TYPES).map(([k, t]) => buttons[k] = el("button", { type: "button", textContent: t.name, ariaPressed: "false", title: `Show ${t.many} on the map`, onclick: () => turn(k) }))); document.getElementById("plan").after(row, note);
+const row = el("div", { id: "near", role: "group", ariaLabel: "Places on the map" }), fill = () => { for (const k in buttons) delete buttons[k]; row.replaceChildren(...kinds().map(k => buttons[k] = el("button", { type: "button", textContent: TYPES[k].name, ariaPressed: String(k === on), title: `Show ${TYPES[k].many} on the map`, onclick: () => turn(k) }))) }; fill();
+/** Another car: the chargers that fit it, or gas stations again */
+document.addEventListener("car", () => { fill(); if (on === "gas" || on === "charge") { const next = ahead.kept.electric ? "charge" : "gas"; if (on !== next) turn(next); else { draw([]); look() } } if (ahead.kept.electric) chargers.load().catch(() => {}) }); chargers.plug = () => ahead.kept.electric ? ahead.kept.plug : null; if (ahead.kept.electric) setTimeout(() => chargers.load().catch(() => {}), 4000);   // so that they are kept for a drive without a connection
+document.getElementById("plan").after(row, note);
 map.on("moveend", () => { if (on) { clearTimeout(timer); timer = setTimeout(look, 450) } });
 const was = hooks.click; hooks.click = e => {
   if (document.body.classList.contains("guiding") || !map.getLayer("shops") || !shown.length) return was?.(e); const f = map.queryRenderedFeatures([[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]], { layers: ["shops"] })[0], q = f && shown[f.properties.i]; if (!q) return was?.(e);
-  setTimeout(() => ahead.bubble([q.lon, q.lat], [el("header", {}, el("div", {}, el("h2", { textContent: q.name }), el("div", { textContent: [q.what, q.more].filter(Boolean).join(", ") }))), el("div", { className: "pills" }, el("button", { className: "pill", textContent: "Go here", onclick: () => planner.to(q, false) }), ...(planner.passing ? [el("button", { className: "pill", textContent: "Add as a stop", onclick: () => planner.to(q, true, TYPES[f.properties.kind].stay) })] : []), el("a", { className: "pill", href: google(q), target: "_blank", rel: "noopener", textContent: "Google Maps" }))])); return true;
+  setTimeout(() => ahead.bubble([q.lon, q.lat], [el("header", {}, el("div", {}, el("h2", { textContent: q.name }), el("div", { textContent: [q.what, q.more].filter(Boolean).join(q.kind === "charge" ? "\n" : ", "), style: "white-space:pre-line" }))), el("div", { className: "pills" }, el("button", { className: "pill", textContent: "Go here", onclick: () => planner.to(q, false) }), ...(planner.passing ? [el("button", { className: "pill", textContent: "Add as a stop", onclick: () => planner.to(q, true, TYPES[f.properties.kind].stay) })] : []), el("a", { className: "pill", href: google(q), target: "_blank", rel: "noopener", textContent: "Google Maps" }))])); return true;
 };
 Object.assign(root.places, { load, named, ask, draw, turn, picture, get on() { return on } });
 dressed.push((under, night) => {
