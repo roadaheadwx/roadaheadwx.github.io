@@ -22,7 +22,7 @@ function notices() {
   on.onchange = async () => { if (!on.checked) return put(false); if (APP) { put(true); APP.askNotes(); return } const ok = await Notification.requestPermission() === "granted"; put(ok); if (!ok) toast("This browser blocks notifications from Road Ahead.") }; return [label];
 }
 window.roadAheadNotes = ok => { if (ok) return; ahead.kept.notify = false; ahead.keep(); document.querySelectorAll(".notify input").forEach(i => i.checked = false); toast("Notifications are turned off for Road Ahead in Android's settings.") };
-function say(list, slow = false) { if (!voice.on || !list.length) return; const text = list.map(q => q.text).join(" ").replaceAll("\u2011", "-"), urgent = list.some(q => q.kind === "turn"); if (APP?.say) { APP.say(text, urgent); return } if (!window.speechSynthesis) return; if (slow && speechSynthesis.speaking) return; if (urgent && !slow) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 1.02; speechSynthesis.speak(u) }
+function say(list, slow = false) { if (!voice.on || !list.length) return; const text = list.map(q => q.text).join(" ").replaceAll("\u2011", "-").replaceAll("4WD/AWD", "four- or all-wheel drive"), urgent = list.some(q => q.kind === "turn"); if (APP?.say) { APP.say(text, urgent); return } if (!window.speechSynthesis) return; if (slow && speechSynthesis.speaking) return; if (urgent && !slow) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 1.02; speechSynthesis.speak(u) }
 
 // ---- Start and end
 let lock = null; const awake = async () => { try { if (s && !document.hidden) lock = await navigator.wakeLock?.request("screen") } catch {} }; document.addEventListener("visibilitychange", awake);
