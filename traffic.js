@@ -13,16 +13,17 @@ function UT(file) {   // signs beside the road: "TIME TO", then a place and its 
   const out = {}; for (const s of file) for (const text of s.Messages ?? []) { if (/via/i.test(text)) continue; for (const line of text.split("\n")) { const g = /^(.*?)\.?\s+(?:(\d+)hr ?)?(\d+)min/.exec(line.trim().replace(/\t/g, " ")); if (g) put(out, `UT${String(s.Id).replace("ADX--", "")}/${g[1].trim().toLowerCase()}`, ((+g[2] || 0) * 60 + +g[3]) * 60, s.LastUpdated * 1000) } } return out;
 }
 function CA(file) { const out = {}; for (const { tt } of file.data) put(out, "CA" + tt.index, +tt.traveltime.calculatedTraveltime, tt.traveltime.traveltimeTimestamp.traveltimeEpoch * 1000); return out }
+function WA(file) { const out = {}; for (const q of file) if (!/\b(HOV|EL)\b/.test(q.Name)) put(out, "WA" + q.TravelTimeID, q.CurrentTime * 60, +/-?\d+/.exec(q.TimeUpdated)?.[0]); return out }   // whole minutes; those of the carpool and express lanes are left out
 const FEWEST = 3;   // vehicles: one slow truck is no traffic
 function IA(file) { if (!file.features) throw Error("no sensors"); const out = {}; for (const { attributes: a } of file.features) if (a.total_count >= FEWEST && a.status === "OK") put(out, "IA" + a.detector_id, a.avg_speed, a.EditDate); return out }
 function OR(file) {   // each lane by itself. The fastest counts, as in a jam all are slow; a single lane that crawls is mostly a sensor at fault
   const by = new Map(), out = {}; for (const q of file["detector-data-items"]) { const d = q["detector-list"]?.["detector-data-detail"]; if (!d || d["detector-reliability"] < 80 || !(d["vehicle-count"] > 1) || !(d["vehicle-speed"] > 0)) continue; const s = by.get(d["station-id"]) ?? { n: 0, v: 0, at: 0, lanes: 0 }; s.lanes++; s.n += d["vehicle-count"]; s.v = Math.max(s.v, d["vehicle-speed"]); s.at = Math.max(s.at, Date.parse(d["detection-time-stamp"])); by.set(d["station-id"], s) }
   for (const [id, s] of by) if (s.n >= FEWEST && (s.lanes > 1 || s.v >= 45)) put(out, "OR" + id, s.v, s.at); return out;
 }
-const READ = { CO, UT, CA, IA, OR }, IOWA = "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Sensors_View/FeatureServer/0/query?where=link_ownership%3D%27NORMAL%27&outFields=detector_id,total_count,avg_speed,status,EditDate&returnGeometry=false&f=json", ORANGE = "https://cwwp2.dot.ca.gov/data/d12/tt/ttStatusD12.json", SERVER = "https://roadahead-traffic.snowstakeofficial.workers.dev/";
+const READ = { CO, UT, CA, IA, OR, WA }, IOWA = "https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Sensors_View/FeatureServer/0/query?where=link_ownership%3D%27NORMAL%27&outFields=detector_id,total_count,avg_speed,status,EditDate&returnGeometry=false&f=json", ORANGE = "https://cwwp2.dot.ca.gov/data/d12/tt/ttStatusD12.json", SERVER = "https://roadahead-traffic.snowstakeofficial.workers.dev/";
 /** What the page asks: the open sources themselves, and the Worker for the rest. [states, address, reader] */
-const READY = ["CA", "CO", "IA", "OR", "UT"];   // the states that are on
-const ASK = [[["IA"], IOWA, IA], [["CA"], ORANGE, CA], [["CO", "UT", "OR"], SERVER, f => f.now]];
+const READY = ["CA", "CO", "IA", "OR", "UT", "WA"];   // the states that are on
+const ASK = [[["IA"], IOWA, IA], [["CA"], ORANGE, CA], [["CO", "UT", "OR", "WA"], SERVER, f => f.now]];
 
 // ---- The lines
 function unpack(file) {

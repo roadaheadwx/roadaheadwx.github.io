@@ -197,7 +197,7 @@ Travel times and speeds that states measure on main roads, shown as slow stretch
 - Slow from 1.3 times, very slow from 1.75, nearly stopped from 2.5. At a sensor 48 mph and more is no slowdown. Values older than 20 minutes are left out.
 - `corridors.json`: the lines of the roads by direction, and which stretch each travel time or sensor stands for. `worker/corridors.js` makes it from saved answers; a stretch whose length or time does not fit its line is left out.
 - On: Iowa (sensors) and Orange County, California (travel times), asked by the page itself.
-- Through the server job, on since December 25, 2026: Colorado (travel times), Utah (minutes on signs), Oregon (sensors). `worker/build.sh OUT` writes the file of the Cloudflare Worker `roadahead-traffic`; its secrets are KEY_COLORADO, KEY_UTAH, KEY_OREGON. They are on in `READY` in traffic.js and raise `APP` in sw.js.
-- Washington needs a free access code of WSDOT. Idaho, Alberta and Alaska publish no speeds or times.
+- Through the server job, on since December 25, 2026: Colorado (travel times), Utah (minutes on signs), Oregon (sensors). `worker/build.sh OUT` writes the file of the Cloudflare Worker `roadahead-traffic`; its secrets are KEY_COLORADO, KEY_UTAH, KEY_OREGON, KEY_WASHINGTON. They are on in `READY` in traffic.js and raise `APP` in sw.js.
+- Washington, through the server job (KEY_WASHINGTON): 56 travel times on I-5, I-405, I-90, SR 167, SR 520 and SR 14, in whole minutes. Left out: carpool and express lanes, and times over several roads. Its 1,481 sensors only say wide open to stop and go, not a speed, and are not used. Idaho, Alberta and Alaska publish no speeds or times.
 - Terms: Caltrans allows copies. The pages of the others that could be read state no rule for this data.
 - A second source for other roads could be asked only where `T.of` and `measured` have nothing fresh.
