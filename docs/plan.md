@@ -211,3 +211,11 @@ Travel times and speeds that states measure on main roads, shown as slow stretch
 - Washington, through the server job (KEY_WASHINGTON): 56 travel times on I-5, I-405, I-90, SR 167, SR 520 and SR 14, in whole minutes. Left out: carpool and express lanes, and times over several roads. Its 1,481 sensors only say wide open to stop and go, not a speed, and are not used. Idaho, Alberta and Alaska publish no speeds or times.
 - Terms: Caltrans allows copies. The pages of the others that could be read state no rule for this data.
 - A second source for other roads could be asked only where `T.of` and `measured` have nothing fresh.
+
+## Cameras (December 2026)
+
+- `camsmake.js`, in the job of the site, asks 11 agencies for their lists at most every 12 hours and writes `cams.json`: place, name and the address of each picture. A list that fails stays for up to 14 days. Keys: Oregon, Utah, Idaho, Alberta, Ohio (`KEY_OHIO`); the others need none.
+- `cams.js`: a layer (off at first) from zoom 7, a card with the picture, asked for again every minute while open, and the cameras within 150 m of a planned route. Not shown during navigation.
+- No picture is copied or kept: the reader's browser gets it from the agency. A new host must be in `HOSTS` (camsmake.js) and in `img-src` (index.html); tests/cams.js compares them.
+- Terms: Ohio's API is free with a key, "as is"; Caltrans says public domain in general; British Columbia's camera page names its Open Government Licence. The others state no rule for the pictures that could be found.
+- Not in it: Colorado (its interface has no cameras), Missouri and Maryland (video only), Montana (waits for permission), Alaska, New Mexico, Wyoming, Arizona.

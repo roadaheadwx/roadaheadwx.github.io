@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with: {persist-credentials: false}
-      - run: node tests/test.js && node tests/drive.js && node tests/layers.js && node tests/commute.js && node tests/backup.js && node tests/roadnet.js && node tests/places.js && node tests/traffic.js
+      - run: node tests/test.js && node tests/drive.js && node tests/layers.js && node tests/commute.js && node tests/backup.js && node tests/roadnet.js && node tests/places.js && node tests/traffic.js && node tests/cams.js
       - env:   # each a secret of this repository; without one, that state is left out
           KEY_OREGON: ${{ secrets.KEY_OREGON }}
           KEY_UTAH: ${{ secrets.KEY_UTAH }}
@@ -26,12 +26,15 @@ jobs:
           KEY_COLORADO: ${{ secrets.KEY_COLORADO }}
           KEY_ALBERTA: ${{ secrets.KEY_ALBERTA }}
           KEY_ALASKA: ${{ secrets.KEY_ALASKA }}
+          KEY_OHIO: ${{ secrets.KEY_OHIO }}
         run: |
           mkdir site
           node liesmake.js site/lies.gz "https://${GITHUB_REPOSITORY#*/}/lies.gz" & estimates=$!
+          node camsmake.js site/cams.json "https://${GITHUB_REPOSITORY#*/}/cams.json" & cameras=$!
           node collect.js site/roads.json "https://${GITHUB_REPOSITORY#*/}/roads.json"
           wait $estimates || echo "estimates failed"
-          git ls-files | grep -vE "^(\.github|android|tests|docs|worker)/|^(collect|keyed|stretch|liesmake)\.js$|^(oregon|miles)\.json$|^\.gitignore$" | xargs -I{} cp {} site/
+          wait $cameras || echo "cameras failed"
+          git ls-files | grep -vE "^(\.github|android|tests|docs|worker)/|^(collect|keyed|stretch|liesmake|camsmake)\.js$|^(oregon|miles)\.json$|^\.gitignore$" | xargs -I{} cp {} site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with: {path: site}
   deploy:
