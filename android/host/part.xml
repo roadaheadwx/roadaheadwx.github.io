@@ -1,0 +1,1 @@
+    <activity android:name=".CarHost" android:exported="true" android:process=":host" android:launchMode="singleTop" android:screenOrientation="landscape" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>
