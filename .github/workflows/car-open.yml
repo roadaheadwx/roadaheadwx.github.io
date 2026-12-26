@@ -23,7 +23,7 @@ jobs:
           for round in never-opened allowed again; do
             echo "=== $round"; [ $round = allowed ] && for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $app android.permission.$p; done
             adb shell am force-stop $app; adb logcat -c; adb shell am start -W -n $app/.CarHost | grep -i "status\|total"; sleep 25
-            adb exec-out screencap -p > pictures/$round.png; adb logcat -d | grep -E 'CarHost|CarApp|AndroidRuntime|RoadAhead|JavaBinder|Binder  |androidx.car|roadaheadwx|java.lang|^[^ ]+ [^ ]+ +[0-9]+ +[0-9]+ [WEF] .*\bat ' | cut -c1-300 | head -120
+            adb exec-out screencap -p > pictures/$round.png; adb logcat -d > pictures/$round.txt; adb logcat -d --uid=$(adb shell pm list packages -U $app | tr -d '\r' | sed 's/.*uid://') | grep -vE 'Long monitor|chromium|cr_|ziparchive|EGL|Gralloc' | cut -c1-260 | head -110
             adb shell dumpsys window | grep mCurrentFocus
           done
       - if: always()
