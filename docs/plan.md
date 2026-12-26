@@ -223,3 +223,5 @@ Travel times and speeds that states measure on main roads, shown as slow stretch
 ## Google Play (December 2026)
 
 For an internal test, which Android Auto needs in a real car. The job `play` of android.yml makes `RoadAhead.aab` (artifact `google-play`), signed with an upload key of its own (secrets `PLAY_KEY`, `PLAY_KEY_PASSWORD`; there is no other copy, and Google can replace a lost upload key): Google signs what it hands out. So the app of Google Play and the one from GitHub cannot replace each other; one has to be uninstalled first. Version codes are the job's run numbers in both. The app is made for Android 16 (36), which Google Play wants since August 31, 2026; it still handles Back in the old way (`enableOnBackInvokedCallback`).
+
+The first try in a car (December 26) ended with "not responding": build.sh left out `car-app-api.level`, a file beside the classes of the car library, so no car ever got an answer. `android/trial/` had not shown it, because it calls the screens directly. Since then `android/host.sh` opens the release build by its service from another process, as Android Auto does, and goes through a trip up to the directions.

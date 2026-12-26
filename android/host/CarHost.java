@@ -24,12 +24,19 @@ import androidx.car.app.ICarApp;
 import androidx.car.app.ICarHost;
 import androidx.car.app.IOnDoneCallback;
 import androidx.car.app.ISurfaceCallback;
+import androidx.car.app.OnDoneCallback;
 import androidx.car.app.SurfaceContainer;
 import androidx.car.app.constraints.IConstraintHost;
+import androidx.car.app.model.Action;
+import androidx.car.app.model.ItemList;
 import androidx.car.app.model.ListTemplate;
+import androidx.car.app.model.Row;
+import androidx.car.app.model.SearchTemplate;
 import androidx.car.app.model.Template;
 import androidx.car.app.model.TemplateWrapper;
 import androidx.car.app.navigation.INavigationHost;
+import androidx.car.app.navigation.model.NavigationTemplate;
+import androidx.car.app.navigation.model.RoutingInfo;
 import androidx.car.app.serialization.Bundleable;
 
 /** Only in a test build: opens the app as Android Auto does, by its service, from another process and in the same steps. Each answer and how long it took are in the log */
@@ -86,8 +93,22 @@ public class CarHost extends Activity {
         ask("getTemplate", c -> screens.getTemplate(c), got -> {
             Template t = ((TemplateWrapper) got).getTemplate();
             Log.i("CarHost", "shows " + t.getClass().getSimpleName() + (t instanceof ListTemplate ? ((ListTemplate) t).isLoading() ? " loading" : " with " + ((ListTemplate) t).getSingleList().getItems().size() + " rows" : ""));
+            next(t);
         });
     }
+    /** Taps through a whole trip, each tap by way of the connection: search, the first place, the first route, the directions */
+    private int at;
+    private void next(Template t) throws Exception {
+        OnDoneCallback done = new OnDoneCallback() { @Override public void onFailure(Bundleable why) { Log.e("CarHost", "BROKEN tap"); } };
+        if (at == 0 && t instanceof ListTemplate && !((ListTemplate) t).isLoading()) { at = 1; ((Action) ((ListTemplate) t).getActionStrip().getActions().get(0)).getOnClickDelegate().sendClick(done); }
+        else if (at == 1 && t instanceof SearchTemplate) { at = 2; ((SearchTemplate) t).getSearchCallbackDelegate().sendSearchSubmitted("McCall, Idaho", done); }
+        else if (at == 2 && t instanceof SearchTemplate && !((SearchTemplate) t).isLoading() && !((SearchTemplate) t).getItemList().getItems().isEmpty()) { at = 3; tap(((SearchTemplate) t).getItemList(), done); }
+        else if (at == 3 && t instanceof ListTemplate && !((ListTemplate) t).isLoading() && !((ListTemplate) t).getSingleList().getItems().isEmpty()) { at = 4; tap(((ListTemplate) t).getSingleList(), done); }
+        else if (at == 4 && t instanceof NavigationTemplate && ((NavigationTemplate) t).getNavigationInfo() instanceof RoutingInfo && !((RoutingInfo) ((NavigationTemplate) t).getNavigationInfo()).isLoading()) { at = 5; Log.i("CarHost", "DIRECTIONS " + ((RoutingInfo) ((NavigationTemplate) t).getNavigationInfo()).getCurrentStep().getCue()); }
+        else return;
+        Log.i("CarHost", "step " + at);
+    }
+    private static void tap(ItemList l, OnDoneCallback done) { ((Row) l.getItems().get(0)).getOnClickDelegate().sendClick(done); }
     private void surface() {
         if (map == null || glass == null || given) return;
         given = true;
@@ -115,7 +136,7 @@ public class CarHost extends Activity {
                     Log.i("CarHost", "" + info);
                     Bundleable hello = Bundleable.create(new HandshakeInfo(getPackageName(), 7));
                     ask("onHandshakeCompleted", c -> app.onHandshakeCompleted(hello, c), a -> ask("onAppCreate", c -> app.onAppCreate(host, new Intent(), getResources().getConfiguration(), c), d -> ask("onAppStart", c -> app.onAppStart(c), e -> ask("getManager", c -> app.getManager(CarContext.APP_SERVICE, c), m -> {
-                        screens = IAppManager.Stub.asInterface((IBinder) m);
+                        screens = (IAppManager) m;
                         template();
                         ask("onAppResume", c -> app.onAppResume(c), NONE);
                     }))));

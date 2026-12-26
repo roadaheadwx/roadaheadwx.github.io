@@ -28,6 +28,8 @@ jobs:
           bash android/build.sh plain.apk ${{ github.run_number }} test.jks test
           bash android/build.sh plain.aab ${{ github.run_number }} test.jks test
           java -jar "$BUNDLETOOL" build-apks --bundle=plain.aab --output=plain.apks --mode=universal --ks=test.jks --ks-key-alias=test --ks-pass=pass:testing && unzip -p plain.apks universal.apk > bundle.apk
+          bash android/build.sh host.aab ${{ github.run_number }} test.jks test host
+          java -jar "$BUNDLETOOL" build-apks --bundle=host.aab --output=host.apks --mode=universal --ks=test.jks --ks-key-alias=test --ks-pass=pass:testing && unzip -p host.apks universal.apk > host.apk
           ls -l *.apk *.aab
       - name: Try it on an emulator
         run: |
@@ -47,6 +49,7 @@ jobs:
           # What Google Play makes of the bundle: it installs and opens
           app=io.github.roadaheadwx.roadahead; adb uninstall $app; adb install bundle.apk; adb logcat -c; adb shell am start -W -n $app/.Main; sleep 12
           adb shell pidof $app && ! adb logcat -d | grep -A5 "FATAL EXCEPTION"; adb exec-out screencap -p > pictures/bundle.png; adb shell dumpsys package $app | grep -E "versionName|targetSdk"
+          [ ${{ matrix.part }} = offline ] || bash android/host.sh host.apk pictures
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with: {name: "pictures-${{ matrix.part }}", path: pictures}
