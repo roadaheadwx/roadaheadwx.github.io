@@ -219,3 +219,7 @@ Travel times and speeds that states measure on main roads, shown as slow stretch
 - No picture is copied or kept: the reader's browser gets it from the agency. A new host must be in `HOSTS` (camsmake.js) and in `img-src` (index.html); tests/cams.js compares them.
 - Terms: Ohio's API is free with a key, "as is"; Caltrans says public domain in general; British Columbia's camera page names its Open Government Licence. The others state no rule for the pictures that could be found.
 - Not in it: Colorado (its interface has no cameras), Missouri and Maryland (video only), Montana (waits for permission), Alaska, New Mexico, Wyoming, Arizona.
+
+## Google Play (December 2026)
+
+For an internal test, which Android Auto needs in a real car. The job `play` of android.yml makes `RoadAhead.aab` (artifact `google-play`), signed with the key of the app's own releases, which is only the upload key there: Google signs what it hands out. So the app of Google Play and the one from GitHub cannot replace each other; one has to be uninstalled first. Version codes are the job's run numbers in both. The app is made for Android 16 (36), which Google Play wants since August 31, 2026; it still handles Back in the old way (`enableOnBackInvokedCallback`).
