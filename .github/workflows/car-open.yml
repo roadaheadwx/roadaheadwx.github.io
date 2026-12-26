@@ -11,7 +11,10 @@ jobs:
       - env: {KEY_PASSWORD: testing}
         run: |
           keytool -genkeypair -keystore test.jks -alias test -keyalg RSA -validity 30 -storepass testing -dname CN=test
-          bash android/build.sh host.apk 1 test.jks test host
+          curl -sSfL -o b.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  b.jar" | sha256sum -c
+          BUNDLETOOL=$PWD/b.jar bash android/build.sh host.aab 1 test.jks test host
+          java -jar b.jar build-apks --bundle=host.aab --output=host.apks --mode=universal --ks=test.jks --ks-key-alias=test --ks-pass=pass:testing && unzip -p host.apks universal.apk > host.apk; unzip -l host.apk | grep level
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH" ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME" pictures
@@ -23,7 +26,7 @@ jobs:
           for round in never-opened allowed again; do
             echo "=== $round"; [ $round = allowed ] && for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $app android.permission.$p; done
             adb shell am force-stop $app; adb logcat -c; adb shell am start -W -n $app/.CarHost | grep -i "status\|total"; sleep 25
-            adb exec-out screencap -p > pictures/$round.png; adb logcat -d > pictures/$round.txt; adb logcat -d --uid=$(adb shell pm list packages -U $app | tr -d '\r' | sed 's/.*uid://') | grep -vE 'Long monitor|chromium|cr_|ziparchive|EGL|Gralloc' | cut -c1-260 | head -110
+            adb exec-out screencap -p > pictures/$round.png; adb logcat -d > pictures/$round.txt; echo '--- short'; adb logcat -d -s CarHost:*; echo '--- long'; adb logcat -d --uid=$(adb shell pm list packages -U $app | tr -d '\r' | sed 's/.*uid://') | grep -E 'Binder|CarApp|AndroidRuntime|RoadAhead|\bat |Exception| [EF] ' | grep -vE 'Long monitor|chromium|cr_|ziparchive|EGL|Gralloc' | cut -c1-260 | head -110
             adb shell dumpsys window | grep mCurrentFocus
           done
       - if: always()

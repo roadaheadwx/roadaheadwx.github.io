@@ -29,12 +29,14 @@ else   # only what is used of the libraries
   printf '%s\n' '-dontobfuscate' '-dontwarn **' '-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod' '-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }' '-keep class androidx.car.app.** { *; }' > "$work/rules.txt"
   java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$jar" --pg-conf "$work/keep.txt" --pg-conf "$work/rules.txt" $rules --output "$work" "$work/own.jar" $jars 2> "$work/r8.txt" || { cat "$work/r8.txt"; exit 1; }
 fi
+# The car library reads this at its start, from beside the classes: without it no car gets an answer
+mkdir "$work/beside"; for l in $libs; do case $l in */app/) (cd "$work/beside" && jar xf "$l/classes.jar" car-app-api.level);; esac; done; [ -s "$work/beside/car-app-api.level" ]
 if [ $bundle ]; then
-  mkdir -p "$work/base/manifest" "$work/base/dex"; (cd "$work/base" && jar xf ../app.apk && mv AndroidManifest.xml manifest/ && mv ../classes*.dex dex/ && jar cMf ../base.zip *)
+  mkdir -p "$work/base/manifest" "$work/base/dex"; (cd "$work/base" && jar xf ../app.apk && mv AndroidManifest.xml manifest/ && mv ../classes*.dex dex/ && cp -r ../beside root && jar cMf ../base.zip *)
   rm -f "$out"; java -jar "$BUNDLETOOL" build-bundle --modules="$work/base.zip" --output="$out"
   jarsigner -keystore "$store" -storepass:env KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 "$out" "$alias" > /dev/null; jarsigner -verify "$out"; java -jar "$BUNDLETOOL" validate --bundle="$out" > /dev/null; exit
 fi
-(cd "$work" && jar uf app.apk classes*.dex)
+(cd "$work" && jar uf app.apk classes*.dex -C beside car-app-api.level)
 "$tools/zipalign" -f 4 "$work/app.apk" "$work/aligned.apk"
 "$tools/apksigner$bat" sign --ks "$store" --ks-key-alias "$alias" --ks-pass env:KEY_PASSWORD --out "$out" "$work/aligned.apk"
 "$tools/apksigner$bat" verify --print-certs "$out"
