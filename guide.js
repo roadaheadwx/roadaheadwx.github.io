@@ -15,8 +15,8 @@ const LOOKS = { tilt: ["Perspective", '<path d="M9 4 4 20M15 4l5 16M12 5v2.5M12 
 const lying = () => { e.lie.innerHTML = arrow(LOOKS[lie()][1]); e.lie.title = e.lie.ariaLabel = `View: ${LOOKS[lie()][0]}` };
 function turnLook() { const all = Object.keys(LOOKS); ahead.kept.look = all[(all.indexOf(lie()) + 1) % all.length]; ahead.keep(); if (!s) return; lying(); shownAt = 0; center(); paint(); if (CAR) APP.told("say", LOOKS[lie()][0]); else toast(LOOKS[lie()][0]) }
 /** A notification of what is ahead, for who chose it: from the app also with the screen off, from the website while the page is open */
-function tell(title, text) {
-  if (CAR) APP.told("say", `${title}${text ? `: ${text}` : ""}`);
+function tell(title, text, grave = false) {   // grave: large on the car's screen
+  if (CAR) { if (grave) APP.told("grave", JSON.stringify({ title, text })); else APP.told("say", `${title}${text ? `: ${text}` : ""}`) }
   if (!ahead.kept.notify) return; if (s?.simulated) title = `Simulation: ${title}`; if (APP?.warn) { APP.warn(title, text); return } if (!window.Notification || Notification.permission !== "granted") return;
   navigator.serviceWorker?.ready.then(w => w.showNotification(title, { body: text, icon: "icon.svg", tag: title + text, requireInteraction: false })).catch(() => {});
 }
@@ -60,17 +60,23 @@ function fix(f) {
   if (!s) return; s.last = f; s.heard = Date.now(); const o = s.f.feed(f); after(o); if (!s) return; if (s.f.state.off) lost(o.left); paint(); follow(f);
 }
 function after(o) {
-  if (!s) return; const st = s.f.state; if (!st.off) { const due = D.timeAt(s.r, s.plan, st.d); s.shift = now() - due; const e = d => (D.timeAt(s.r, s.plan, d) - due) / 6e4, more = st.turn && st.left < 500 ? [] : nav.ahead(s.items, st.d, e, s.said); say([...o.say, ...more.filter(q => !q.item.quiet)], s.faster > 3); for (const q of more) if (!s.said.has("shut" + q.item.id)) tell(q.item.title, [q.item.road, q.when].filter(Boolean).join(", ")) }
+  if (!s) return; const st = s.f.state; if (!st.off) { const due = D.timeAt(s.r, s.plan, st.d); s.shift = now() - due; const e = d => (D.timeAt(s.r, s.plan, d) - due) / 6e4, more = nav.ahead(st.turn && st.left < 500 ? s.items.filter(q => q.grave) : s.items, st.d, e, s.said);   // close to a turn only a dangerous storm is told
+    say([...o.say, ...more.filter(q => !q.item.quiet)], s.faster > 3); for (const q of more) if (!s.said.has("shut" + q.item.id)) tell(q.item.title, [q.item.road, q.when].filter(Boolean).join(", "), q.item.grave) }
   if (o.arrived === "stop") { if (!s.stops[0]?.via) { s.stops.shift(); say([{ kind: "turn", text: "You have reached your stop." }]) } } while (s.stops.length > 1 && s.stops[0].via && s.f.state.d > s.r.ends.at(-s.stops.length)) s.stops.shift();   // a place that is only passed
   if (o.arrived === "end") { if (!o.say.length) say([{ kind: "turn", text: "You have arrived." }]); setTimeout(() => { if (!s || s.f.state.done) APP?.stop?.() }, 6000) }
 }
-function second() { if (!s) return; if (!s.simulated && s.last && Date.now() - s.heard > 3500 && !s.f.state.off) { after(s.f.tick(Date.now())); if (!s) return; paint(); if (s.f.state.lost && !s.free) { const q = D.spot(s.r, s.f.state.d); follow({ lon: q.lon, lat: q.lat, way: q.way, speed: s.f.state.speed }, true) } } if (Date.now() - s.checked > 5 * 6e4) known(); if (!s.simulated && navigator.onLine && Date.now() - s.lastWeather > HOUR) fresh() }
+function second() { if (!s) return; if (!s.simulated && s.last && Date.now() - s.heard > 3500 && !s.f.state.off) { after(s.f.tick(Date.now())); if (!s) return; paint(); if (s.f.state.lost && !s.free) { const q = D.spot(s.r, s.f.state.d); follow({ lon: q.lon, lat: q.lat, way: q.way, speed: s.f.state.speed }, true) } } if (Date.now() - s.checked > 5 * 6e4) known(); if (!s.simulated && navigator.onLine) { if (Date.now() - s.lastWeather > HOUR) fresh(); else if (!s.looking && Date.now() - Math.max(s.looked ?? 0, s.lastWeather) > LOOK) watch() } }
 
 // ---- What is ahead, by the real progress
+const GRAVE = /^(tornado|severe thunderstorm|flash flood|extreme wind) (warning|emergency)/i, LOOK = 2 * 6e4, FAR = 2.5e5;   // those that need an answer at once; how often, and how far ahead, new ones are looked for
+/** Where a warning begins from here on: a part of the way that lies behind does not count, and one may be inside it already */
+const reach = (w, d) => { const half = (w.gap ?? D.gapOf(s.r)) / 2, on = w.at.filter(a => a >= d - half), a = Math.min(...on, w.b); return { a: a <= d + half ? Math.min(a, d) : a, b: w.b + half, inside: true } };
+/** The official warnings again, apart from the forecast: a storm's often lasts less than the hour between two forecasts */
+async function watch() { const mine = s, r = s.r, d = s.f.state.d; s.looked = Date.now(); s.looking = true; try { await planner.warnings(r, [Math.max(0, d - 5000), d + FAR]) } catch {} finally { mine.looking = false } if (s === mine && s.r === r) known() }
 function known() {
   s.checked = Date.now(); window.jams?.want([s.r]); { const was = D.timeAt(s.r, s.plan, s.f.state.d); s.plan = D.retime(s.r, s.plan); s.shift += was - D.timeAt(s.r, s.plan, s.f.state.d) }   // the traffic now; where one is stays the same
   const p = { ...s.plan, start: s.plan.start + s.shift, stops: s.plan.stops }, d = s.f.state.d, all = planner.onWay(s.r, { ...p, end: p.end + s.shift }).filter(q => q.kind !== "stop" && q.b > d);
-  s.way = all; s.items = D.warned(all).map(q => ({ quiet: q.level < 2 && q.kind === "surface" && !q.guess, title: D.called(q), road: [q.r && q.text, q.guess && "estimated from the weather"].filter(Boolean).join(", "), id: q.r?.id ?? q.warning?.title ?? q.kind + Math.round(q.a / 30000), a: q.a, words: q.r ? `${q.text ? q.text.replace(/^SR-/, "State Route ").replace(/^I-/, "Interstate ") + ", " : ""}${q.title.replace(/R-(\d)/, "R $1").toLowerCase()}` : D.called(q) }));
+  s.way = all; s.items = D.warned(all).map(q => ({ quiet: q.level < 2 && q.kind === "surface" && !q.guess, title: D.called(q), road: [q.r && q.text, q.guess && "estimated from the weather"].filter(Boolean).join(", "), id: q.r?.id ?? (q.warning && (q.warning.id ?? q.warning.title)) ?? q.kind + Math.round(q.a / 30000), ...(q.warning ? reach(q.warning, d) : { a: q.a }), grave: !!q.warning && GRAVE.test(q.title), words: q.r ? `${q.text ? q.text.replace(/^SR-/, "State Route ").replace(/^I-/, "Interstate ") + ", " : ""}${q.title.replace(/R-(\d)/, "R $1").toLowerCase()}` : D.called(q) }));
   const c = all.find(q => q.kind === "closed" && !q.later && q.a > d + 300 && !s.dismissed.has(q.r.id)); if (c && s.closure?.r.id !== c.r.id) { s.closure = c; if (!s.said.has("shut" + c.r.id)) { s.said.add("shut" + c.r.id).add(c.r.id); say([{ kind: "ahead", text: `Road closed ahead, in ${nav.spoken(c.a - d)}.` }]); if (CAR) APP.told("closed", `${c.text ? c.text + ", " : ""}in ${nav.shown(c.a - d)}`); else tell("Road closed ahead", `${c.text ? c.text + ", " : ""}in ${nav.shown(c.a - d)}`) } } else if (!c) s.closure = null; notes();
 }
 async function fresh() { s.lastWeather = Date.now(); const mine = s; await planner.weather(s.r); if (s === mine) known() }
@@ -149,5 +155,5 @@ let shownAt = 0; function follow(f, guess = false) {
 }
 for (const k of ["dragstart", "wheel", "touchstart"]) map.on(k, q => { if (s && q.originalEvent && (k !== "touchstart" || q.originalEvent.touches?.length > 1)) { s.free = true; e.center.hidden = false } });
 hooks.traffic = () => { if (s) paint() };
-window.guide = { start, stop, hand, resume, voices, center, look: turnLook, around, keepGoing() { const c = s?.closure; if (c) { s.dismissed.add(c.r.id); s.closure = null; notes(); paint() } }, free() { if (s) { s.free = true; e.center.hidden = false } }, notices, tell, get on() { return s }, fix };
+window.guide = { start, stop, hand, resume, watch, voices, center, look: turnLook, around, keepGoing() { const c = s?.closure; if (c) { s.dismissed.add(c.r.id); s.closure = null; notes(); paint() } }, free() { if (s) { s.free = true; e.center.hidden = false } }, notices, tell, get on() { return s }, fix };
 })();

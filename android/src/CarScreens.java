@@ -140,6 +140,7 @@ final class CarScreens {
                 case "ended": getScreenManager().popToRoot(); break;
                 case "say": toast(json); break;
                 case "closed": closed(json); break;
+                case "grave": grave(json); break;
                 default:
             }
         }
@@ -152,6 +153,16 @@ final class CarScreens {
                     .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> { asked = false; map.run("window.car?.keep()"); invalidate(); }).build()).build());
             } else toast("Road closed ahead: " + text);
             invalidate();
+        }
+        /** A warning of a tornado, a severe storm or a flash flood: large, over the directions */
+        private void grave(String json) {
+            String title, text;
+            try { JSONObject o = new JSONObject(json); title = o.getString("title"); text = o.optString("text"); } catch (JSONException none) { return; }
+            if (getCarContext().getCarAppApiLevel() >= 5) {
+                getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(2, CarText.create(title), 20000).setSubtitle(CarText.create(text)).setIcon(icon(R.drawable.danger))
+                    .addAction(new Action.Builder().setTitle("OK").setOnClickListener(() -> { }).build()).build());
+                android.util.Log.i("RoadAhead", "alert " + title);
+            } else toast(title + ": " + text);
         }
         private static Distance far(double m, boolean km) {
             if (km) return m < 950 ? Distance.create(Math.round(m / 10) * 10, Distance.UNIT_METERS) : Distance.create(m / 1000, m < 9950 ? Distance.UNIT_KILOMETERS_P1 : Distance.UNIT_KILOMETERS);

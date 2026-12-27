@@ -60,3 +60,7 @@ console.log("ok");
   const calm = { temp: 10, wet: 0, snow: 0, water: 0, kind: 0, gust: 10, vis: 200, storm: 0, code: 0 }; a.deepEqual(D.dangers({ ...calm, blow: { level: 3, words: "x" } }), [["blow", 3, "x"]], "no fog where snow blows"); console.log("ok, blowing snow");
 }
 { const n = globalThis.drive.named; require("node:assert").deepEqual([n("Mom's house", "moms"), n("The Cabin", "drive to the cabin please"), n("Boise to McCall", "mccall"), n("Work", ""), n("Work", "home"), n("The Cabin", "the lake"), n("Café run", "cafe")], [true, true, true, true, false, false, true]); console.log("ok, names of drives") }
+{ // A warning that comes while one is in it is said at once and once; another of the same name is said too
+  const said = new Set(), eta = () => 0, one = (id, a = 0, b = 9000) => ({ id, a, b, inside: true, words: "Severe Thunderstorm Warning" }); assert.equal(nav.ahead([one("A")], 5000, eta, said)[0].text, "Severe Thunderstorm Warning where you are now."); assert.equal(nav.ahead([one("A")], 5000, eta, said).length, 0); assert.equal(nav.ahead([one("A"), one("B")], 5000, eta, said).length, 1);
+  assert.equal(nav.ahead([one("C", 0, 4000)], 5000, eta, said).length, 0); assert.equal(nav.ahead([{ id: "snow", a: 0, b: 9000, words: "Snow" }], 5000, eta, said).length, 0);   // behind; and other things not
+}

@@ -78,7 +78,7 @@ const NEAR = 3000, said = (r, d) => reports(r).some(m => m.r.kind === "surface" 
 const chained = (r, d, p, near = NEAR) => reports(r).some(m => m.r.kind === "chains" && d >= m.a - near && d <= m.b + near && D.counts(m, r, p) !== "no");   // and so do chain controls: there lies snow
 const guessed = (r, d, t) => r.guess?.spans.some(s => d >= s.a && d <= s.b) && !said(r, d) ? D.estimate(r.guess.past, d, t) : null;
 const none = r => [...new Set((r.guess?.spans ?? []).map(s => s.id))].filter(id => !roads.SOURCES[id]).map(id => ahead.states[id]);   // states without any reports
-const warnings = r => alerts.onWay(r, ask);
+const warnings = (r, span) => alerts.onWay(r, ask, span);
 const matched = new WeakMap(); function reports(r) { const of = ahead.data?.made ?? r.reports?.made ?? 0, c = matched.get(r); if (c?.of === of && c.names === r.names) return c.list; const list = ahead.data ? D.onRoute(r, ahead.every) : r.reports?.list ?? []; matched.set(r, { of, list, names: r.names }); return list }
 /** What there is on the way, in order of time: [{ kind, level, title, text, a, b, from, to, r: the report }] */
 function onWay(r, p = planOf(r)) {

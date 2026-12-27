@@ -4,36 +4,44 @@
 const WWA = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?", CANADA = "https://api.weather.gc.ca/collections/weather-alerts/items?", SEA = new Set(["SC", "GL", "SR", "SE", "MA", "HF", "RB", "SI", "BW", "MF", "UP", "BH", "RP", "LO"]);   // for boats and beaches
 const when = s => { const v = Date.parse(s ?? ""); return Number.isFinite(v) ? v : null }, high = s => s[0].toUpperCase() + s.slice(1);
 const COUNT = WWA + "where=1%3D1&returnCountOnly=true&f=json";   // of the whole country: none only while the list is made anew
-const areas = (box, fine) => WWA + new URLSearchParams({ where: "1=1", geometry: box.map(v => v.toFixed(3)).join(), geometryType: "esriGeometryEnvelope", inSR: 4326, outSR: 4326, outFields: "prod_type,phenom,sig,url,onset,ends,expiration,cap_id", maxAllowableOffset: fine.toFixed(4), geometryPrecision: 4, f: "geojson" });
+const areas = (box, fine) => WWA + new URLSearchParams({ where: "1=1", geometry: box.map(v => v.toFixed(3)).join(), geometryType: "esriGeometryEnvelope", inSR: 4326, outSR: 4326, outFields: "prod_type,phenom,sig,url,onset,ends,expiration,cap_id,wfo,event", maxAllowableOffset: fine.toFixed(4), geometryPrecision: 4, f: "geojson" });
+/** The name that a warning keeps when it is extended or changed: its office, kind and number of the year. null: it has none */
+const named = l => l.every(v => v?.trim()) ? l.map(v => v.trim()).join(".") : null, numbered = p => { const m = /^\/?\w\.\w{3}\.(\w{4})\.(\w\w)\.(\w)\.(\d{4})/.exec(p.parameters?.VTEC?.[0] ?? ""); return m ? m.slice(1).join(".") : p.id };
 /** [{ title, sort: "warning", "watch" or "other", from, until, url, geometry, box }] */
 function read(answer) {
   if (!Array.isArray(answer.features)) throw Error("form"); return answer.features.filter(f => f.geometry && !SEA.has(f.properties.phenom)).map(({ geometry, properties: p }) => {
     const all = (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates), xs = all.flatMap(q => q[0].map(v => v[0])), ys = all.flatMap(q => q[0].map(v => v[1])), least = l => l.reduce((a, b) => Math.min(a, b)), most = l => l.reduce((a, b) => Math.max(a, b));
-    return { id: p.cap_id, title: p.prod_type, sort: p.sig === "W" || / warning$/i.test(p.prod_type) ? "warning" : p.sig === "A" ? "watch" : "other", from: when(p.onset), until: when(p.ends) ?? when(p.expiration), url: /^https:\/\/api\.weather\.gov\//.test(p.url ?? "") ? p.url : null, geometry, all, box: [least(xs), least(ys), most(xs), most(ys)] };
+    return { id: named([p.wfo, p.phenom, p.sig, p.event]) ?? p.cap_id, title: p.prod_type, sort: p.sig === "W" || / warning$/i.test(p.prod_type) ? "warning" : p.sig === "A" ? "watch" : "other", from: when(p.onset), until: when(p.ends) ?? when(p.expiration), url: /^https:\/\/api\.weather\.gov\//.test(p.url ?? "") ? p.url : null, geometry, all, box: [least(xs), least(ys), most(xs), most(ys)] };
   });
 }
 const ring = (l, x, y) => { let on = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > y !== l[j][1] > y && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) on = !on; return on };
 const holds = (w, x, y) => x >= w.box[0] && x <= w.box[2] && y >= w.box[1] && y <= w.box[3] && w.all.some(([out, ...holes]) => ring(out, x, y) && !holes.some(h => ring(h, x, y)));
 /** Those that places on the way lie in, each once: { ..., at: the distances }. spots: [{ d, lon, lat }] */
-function along(list, spots) { const by = new Map(); for (const w of list) { const at = spots.filter(s => holds(w, s.lon, s.lat)).map(s => s.d); if (!at.length) continue; const k = w.title + w.from + w.until, was = by.get(k); if (was) was.at = [...new Set([...was.at, ...at])].sort((a, b) => a - b); else by.set(k, { ...w, at }) } return [...by.values()] }
+function along(list, spots) { const by = new Map(); for (const w of list) { const at = spots.filter(s => holds(w, s.lon, s.lat)).map(s => s.d); if (!at.length) continue; const k = (w.id ?? w.title) + w.from + w.until, was = by.get(k); if (was) was.at = [...new Set([...was.at, ...at])].sort((a, b) => a - b); else by.set(k, { ...w, at }) } return [...by.values()] }
 const LEVELS = { Extreme: 3, Severe: 3, Moderate: 2, Minor: 1 }, told = p => ({ text: [p.description, p.instruction].filter(Boolean).join("\n\n"), by: p.senderName ?? "National Weather Service", level: LEVELS[p.severity] ?? 1 });
 const canada = (lon, lat) => CANADA + new URLSearchParams({ f: "json", lang: "en", limit: 50, bbox: [lon - 5e-4, lat - 5e-4, lon + 5e-4, lat + 5e-4].map(v => v.toFixed(4)) });
-const readCanada = (answer, now) => (answer.features ?? []).map(f => f.properties).filter(p => p.alert_name_en && !/ended|cancel/i.test(p.status_en ?? "") && !(when(p.expiration_datetime) < now)).map(p => ({ title: high(p.alert_name_en), sort: p.alert_type === "warning" ? "warning" : p.alert_type === "watch" ? "watch" : "other", level: p.alert_type === "warning" ? 3 : p.alert_type === "watch" ? 2 : 1, from: when(p.validity_datetime), until: when(p.event_end_datetime) ?? when(p.expiration_datetime), text: p.alert_text_en ?? "", by: "Environment Canada" }));
-/** The official weather warnings on the way. In the US by their areas, or at some places if those cannot be had; in Canada at some places. Each apart, so that a failure is said */
-async function onWay(r, ask) {
+const readCanada = (answer, now) => (answer.features ?? []).map(f => ({ ...f.properties, key: String(f.id ?? "").split("_")[0] })).filter(p => p.alert_name_en && !/ended|cancel/i.test(p.status_en ?? "") && !(when(p.expiration_datetime) < now)).map(p => ({ id: p.key ? `${p.alert_name_en} ${p.key}` : p.alert_name_en, title: high(p.alert_name_en), sort: p.alert_type === "warning" ? "warning" : p.alert_type === "watch" ? "watch" : "other", level: p.alert_type === "warning" ? 3 : p.alert_type === "watch" ? 2 : 1, from: when(p.validity_datetime), until: when(p.event_end_datetime) ?? when(p.expiration_datetime), text: p.alert_text_en ?? "", by: "Environment Canada" }));
+/** What was known before goes on beside the new: outside of the part that was looked at, and everywhere if not all could be had, until it ends */
+function kept(old, list, sure, span, now = Date.now()) {
+  for (const w of old) { if (w.until !== null && w.until <= now) continue; const at = w.at.filter(d => !sure || span && (d < span[0] || d > span[1])); if (!at.length) continue; const same = list.find(q => q.id && q.id === w.id); if (same) same.at = [...new Set([...same.at, ...at])].sort((a, b) => a - b); else list.push({ ...w, at }) } return list;
+}
+/** The official weather warnings on the way. In the US by their areas, or at some places if those cannot be had; in Canada at some places. Each apart, so that a failure is said. span: only this part of the way is looked at, [from, to] in meters, and what is known of the rest stays */
+const words = new Map();   // of each warning by its address, as they are asked for every few minutes on a drive
+async function onWay(r, ask, span = null) {
+  const old = r.warned ?? [], here = s => !span || s.d >= span[0] && s.d <= span[1]; let sure = false;
   const n = Math.round(r.length / root.drive.gapOf(r)), coarse = Array.from({ length: n + 1 }, (_, i) => root.drive.spot(r, r.length * i / n)).map((s, i) => ({ d: r.length * i / n, lon: s.lon, lat: s.lat })), many = Math.min(900, Math.max(20, Math.ceil(r.length / 1500))), fine = Array.from({ length: many + 1 }, (_, i) => { const d = r.length * i / many, s = root.drive.spot(r, d); return { d, lon: s.lon, lat: s.lat } });
   const north = s => s.lat > 49.002 || s.lat > 48.3 && s.lon < -123.3 && s.lat > 48.45, found = new Map(); let failed = false; const put = (k, w, d) => found.has(k) ? found.get(k).at.push(d) : found.set(k, { ...w, at: [d] });
-  const south = fine.filter(s => !north(s)); let left = coarse.filter(north), exact = [];
+  const south = fine.filter(s => here(s) && !north(s)); let left = coarse.filter(s => here(s) && north(s)), exact = []; if (!south.length) sure = true;
   if (south.length) try {
-    const xs = south.map(s => s.lon), ys = south.map(s => s.lat), areal = read(await ask(areas([Math.min(...xs) - .01, Math.min(...ys) - .01, Math.max(...xs) + .01, Math.max(...ys) + .01], .003), 25000)), got = along(areal, south); if (!areal.length) left = coarse;   // the list of areas is empty for a while each time it is made anew: the places are asked too
-    exact = await Promise.all(got.map(async w => { let more = { text: "", by: "National Weather Service", level: w.sort === "warning" ? 3 : w.sort === "watch" ? 2 : 1 }; if (w.url) try { more = told((await ask(w.url, 15000)).properties) } catch {} return { title: w.title, sort: w.sort, from: w.from, until: w.until, at: w.at, gap: 2 * r.length / many, ...more } }));
-  } catch { left = coarse }
+    const xs = south.map(s => s.lon), ys = south.map(s => s.lat), areal = read(await ask(areas([Math.min(...xs) - .01, Math.min(...ys) - .01, Math.max(...xs) + .01, Math.max(...ys) + .01], .003), 25000)), got = along(areal, south); if (areal.length) sure = true; else left = coarse.filter(here);   // the list of areas is empty for a while each time it is made anew: the places are asked too
+    exact = await Promise.all(got.map(async w => { let more = { text: "", by: "National Weather Service", level: w.sort === "warning" ? 3 : w.sort === "watch" ? 2 : 1 }; if (w.url) try { more = words.get(w.url) ?? told((await ask(w.url, 15000)).properties); words.set(w.url, more) } catch {} return { id: w.id, title: w.title, sort: w.sort, from: w.from, until: w.until, at: w.at, gap: 2 * r.length / many, ...more } }));
+  } catch { left = coarse.filter(here) }
   const work = async () => { while (left.length) { const s = left.shift(); try {
-    if (north(s)) for (const w of readCanada(await ask(canada(s.lon, s.lat), 15000), Date.now())) put(w.title, w, s.d);
-    else { const a = await ask(`https://api.weather.gov/alerts/active?point=${s.lat.toFixed(4)},${s.lon.toFixed(4)}`, 15000); for (const { properties: p } of a.features ?? []) put(p.event + p.onset + p.ends, { title: p.event, sort: / warning$/i.test(p.event) ? "warning" : / watch$/i.test(p.event) ? "watch" : "other", from: Date.parse(p.onset ?? p.effective) || null, until: Date.parse(p.ends ?? p.expires) || null, ...told(p) }, s.d) }
-  } catch { failed = true } } }; await Promise.all([work(), work(), work()]); r.warned = [...exact, ...found.values()]; r.warnFailed = failed;
+    if (north(s)) for (const w of readCanada(await ask(canada(s.lon, s.lat), 15000), Date.now())) put(w.id, w, s.d);
+    else { const a = await ask(`https://api.weather.gov/alerts/active?point=${s.lat.toFixed(4)},${s.lon.toFixed(4)}`, 15000); for (const { properties: p } of a.features ?? []) put(numbered(p) ?? p.event + p.onset + p.ends, { id: numbered(p), title: p.event, sort: / warning$/i.test(p.event) ? "warning" : / watch$/i.test(p.event) ? "watch" : "other", from: Date.parse(p.onset ?? p.effective) || null, until: Date.parse(p.ends ?? p.expires) || null, ...told(p) }, s.d) }
+  } catch { failed = true } } }; await Promise.all([work(), work(), work()]); r.warned = kept(old, [...exact, ...found.values()], sure && !failed, span); r.warnFailed = failed;
 }
-root.alerts = { areas, read, holds, along, told, canada, readCanada, onWay };
+root.alerts = { kept, numbered, areas, read, holds, along, told, canada, readCanada, onWay };
 if (!root.ahead) return;
 
 const { map, hooks, dressed, el, bubble, date, clock } = ahead, NONE = { type: "FeatureCollection", features: [] }, ask = async (url, ms = 20000) => { const r = await fetch(url, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw Error(r.status); return r.json() };
