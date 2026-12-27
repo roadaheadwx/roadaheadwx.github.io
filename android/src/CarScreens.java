@@ -46,6 +46,8 @@ final class CarScreens {
         /** Directions are on, begun here or handed over by the phone */
         void begun() { if (!(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
         @Override public void heard(String what, String json) { if (what.equals("step")) begun(); }
+        /** Asks for the routes of a saved drive, or for those to a place */
+        static String open(JSONObject p) { return p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")"; }
         static JSONArray list(String json) { try { return new JSONArray(json); } catch (JSONException none) { return new JSONArray(); } }
     }
 
@@ -62,12 +64,14 @@ final class CarScreens {
             ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Road Ahead").setHeaderAction(Action.APP_ICON)
                 .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> getScreenManager().push(new Find(getCarContext(), map))).build()).build());
             if (drives == null) return t.setLoading(true).build();
-            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Search for a place. Drives saved on your phone also show here.");
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Search for a place. Places and drives saved on your phone also show here.");
             for (int i = 0; i < Math.min(room(), drives.length()); i++) {
                 JSONObject d = drives.optJSONObject(i);
                 if (d == null) continue;
-                String id = d.optString("id");
-                l.addItem(new Row.Builder().setTitle(d.optString("name", "Drive")).addText(d.optString("text", " ")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, d.optString("name", "Drive"), "window.car?.saved(" + JSONObject.quote(id) + ")"))).build());
+                String name = d.optString("name", "Drive"), more = d.optString("more");
+                Row.Builder r = new Row.Builder().setTitle(name).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, name, open(d))));
+                if (!more.isEmpty()) r.addText(more);
+                l.addItem(r.build());
             }
             return t.setSingleList(l.build()).build();
         }
@@ -87,7 +91,7 @@ final class CarScreens {
             for (int i = 0; i < Math.min(room(), found.length()); i++) {
                 JSONObject p = found.optJSONObject(i);
                 if (p == null) continue;
-                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")")));
+                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), open(p))));
                 if (!p.optString("more").isEmpty()) r.addText(p.optString("more"));
                 l.addItem(r.build());
             }

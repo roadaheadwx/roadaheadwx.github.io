@@ -3,7 +3,10 @@
 (() => {
 const APP = window.RoadAheadApp; if (!APP?.car?.()) return; const { map } = ahead, P = planner; document.body.classList.add("car"); const credit = ahead.el("div", { id: "credit", textContent: "© OpenStreetMap contributors" }); document.body.append(credit); let watch = 0, sent = "", asked = 0;
 const tell = (what, v) => APP.told(what, typeof v === "string" ? v : JSON.stringify(v));
-async function list() { const all = await keeping.all().catch(() => []); tell("drives", all.slice(0, 20).map(d => ({ id: d.id, name: d.name, text: `${P.lasts(d.routes[d.pick].time)}, ${P.miles(d.routes[d.pick].length)} ${units.mi}` }))) }
+const spot = p => ({ name: p.name, more: ["Saved place", p.more].filter(Boolean).join(", "), lon: p.lon, lat: p.lat, own: true });
+/** The first few places before the drives, the others after them: the car shows only some six rows */
+const mixed = (places, drives) => [...places.slice(0, 3), ...drives, ...places.slice(3)];
+async function list() { const all = await P.saved("").catch(() => []); tell("drives", mixed(P.spots.named("").map(spot), all.map(({ d, ...o }) => o)).slice(0, 20)) }
 /** The routes as far as they are known, again with each piece of weather that comes */
 function routes() {
   clearInterval(watch); sent = ""; const since = Date.now(), look = () => { const t = P.drive; if (P.problem) { clearInterval(watch); tell("problem", P.problem); return } if (!t.routes.length) { if (!P.busy && Date.now() - since > 4000) { clearInterval(watch); tell("problem", "No route was found.") } return }
@@ -11,9 +14,9 @@ function routes() {
 }
 window.car = {
   pad: null, scale: 1, list,
-  /** Saved drives by their name first, then places. No text: what was chosen before, for when the car lets nobody type */
-  async search(text) { const me = ++asked, own = (await P.saved(text)).slice(0, text ? 3 : 6).map(({ d, ...o }) => o), found = text ? await P.search(text).catch(() => []) : ahead.kept.went ?? []; if (me === asked) tell("found", [...own, ...found].slice(0, 8)) },
-  go(p) { ahead.kept.went = [{ name: p.name, more: p.more ?? "", lon: p.lon, lat: p.lat }, ...(ahead.kept.went ?? []).filter(q => q.name !== p.name || q.more !== (p.more ?? ""))].slice(0, 5); ahead.keep(); P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
+  /** Saved places and drives by their name first, then other places. No text: what was chosen before, for when the car lets nobody type */
+  async search(text) { const me = ++asked, own = mixed(P.spots.named(text).map(spot), (await P.saved(text)).map(({ d, ...o }) => o)), found = text ? await P.search(text).catch(() => []) : P.spots.read().went; if (me === asked) tell("found", [...own.slice(0, text ? 3 : 6), ...found].slice(0, 8)) },
+  go(p) { if (!p.own) P.spots.went({ name: p.name, more: p.more ?? "", lon: p.lon, lat: p.lat }); P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
   async saved(id) { const d = await keeping.get(id); if (!d) { tell("problem", "This drive is no longer there."); return } P.open(d); routes() },
   start(i) { clearInterval(watch); const t = P.drive; if (!t.routes[i]) return; t.pick = i; guide.start(t, false) },
   take() { guide.resume() }, end() { clearInterval(watch); if (guide.on) guide.stop(true); else tell("ended", "") }, voice() { guide.voices() }, center() { guide.center() }, look() { guide.look() }, around() { guide.around() }, keep() { guide.keepGoing() },
