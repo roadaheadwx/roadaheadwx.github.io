@@ -3,6 +3,7 @@
 (root => {
 const WWA = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?", CANADA = "https://api.weather.gc.ca/collections/weather-alerts/items?", SEA = new Set(["SC", "GL", "SR", "SE", "MA", "HF", "RB", "SI", "BW", "MF", "UP", "BH", "RP", "LO"]);   // for boats and beaches
 const when = s => { const v = Date.parse(s ?? ""); return Number.isFinite(v) ? v : null }, high = s => s[0].toUpperCase() + s.slice(1);
+const COUNT = WWA + "where=1%3D1&returnCountOnly=true&f=json";   // of the whole country: none only while the list is made anew
 const areas = (box, fine) => WWA + new URLSearchParams({ where: "1=1", geometry: box.map(v => v.toFixed(3)).join(), geometryType: "esriGeometryEnvelope", inSR: 4326, outSR: 4326, outFields: "prod_type,phenom,sig,url,onset,ends,expiration,cap_id", maxAllowableOffset: fine.toFixed(4), geometryPrecision: 4, f: "geojson" });
 /** [{ title, sort: "warning", "watch" or "other", from, until, url, geometry, box }] */
 function read(answer) {
@@ -24,7 +25,7 @@ async function onWay(r, ask) {
   const north = s => s.lat > 49.002 || s.lat > 48.3 && s.lon < -123.3 && s.lat > 48.45, found = new Map(); let failed = false; const put = (k, w, d) => found.has(k) ? found.get(k).at.push(d) : found.set(k, { ...w, at: [d] });
   const south = fine.filter(s => !north(s)); let left = coarse.filter(north), exact = [];
   if (south.length) try {
-    const xs = south.map(s => s.lon), ys = south.map(s => s.lat), got = along(read(await ask(areas([Math.min(...xs) - .01, Math.min(...ys) - .01, Math.max(...xs) + .01, Math.max(...ys) + .01], .003), 25000)), south);
+    const xs = south.map(s => s.lon), ys = south.map(s => s.lat), areal = read(await ask(areas([Math.min(...xs) - .01, Math.min(...ys) - .01, Math.max(...xs) + .01, Math.max(...ys) + .01], .003), 25000)), got = along(areal, south); if (!areal.length) left = coarse;   // the list of areas is empty for a while each time it is made anew: the places are asked too
     exact = await Promise.all(got.map(async w => { let more = { text: "", by: "National Weather Service", level: w.sort === "warning" ? 3 : w.sort === "watch" ? 2 : 1 }; if (w.url) try { more = told((await ask(w.url, 15000)).properties) } catch {} return { title: w.title, sort: w.sort, from: w.from, until: w.until, at: w.at, gap: 2 * r.length / many, ...more } }));
   } catch { left = coarse }
   const work = async () => { while (left.length) { const s = left.shift(); try {
@@ -42,7 +43,7 @@ async function load() {
   if (!ahead.ready || !map.getSource("alerts")) return; map.setLayoutProperty("alerts-canada", "visibility", on() ? "visible" : "none"); if (!on()) { map.getSource("alerts").setData(NONE); return } if (document.hidden) return;
   const b = map.getBounds(), w = b.getEast() - b.getWest(), h = b.getNorth() - b.getSouth(), zoom = map.getZoom(), inside = had && had.box[0] <= b.getWest() && had.box[1] <= b.getSouth() && had.box[2] >= b.getEast() && had.box[3] >= b.getNorth() && zoom - had.zoom < 2;
   if (inside && Date.now() - had.at < 5 * 6e4) { map.getSource("alerts").setData(shapes()); return }
-  const mine = ++turn, box = [b.getWest() - w / 4, Math.max(10, b.getSouth() - h / 4), b.getEast() + w / 4, Math.min(75, b.getNorth() + h / 4)]; try { const got = read(await ask(areas(box, w / 1500))); if (mine !== turn) return; list = got; had = { box, zoom, at: Date.now() }; hooks.alerted?.("") } catch { if (mine === turn) { if (had && Date.now() - had.at > 36e5) list = []; hooks.alerted?.("Could not be loaded"); clearTimeout(timer); timer = setTimeout(load, 3e4) } } map.getSource("alerts")?.setData(shapes());
+  const mine = ++turn, box = [b.getWest() - w / 4, Math.max(10, b.getSouth() - h / 4), b.getEast() + w / 4, Math.min(75, b.getNorth() + h / 4)]; try { const got = read(await ask(areas(box, w / 1500))); if (!got.length && !(await ask(COUNT)).count) throw Error("made anew"); if (mine !== turn) return; list = got; had = { box, zoom, at: Date.now() }; hooks.alerted?.("") } catch { if (mine === turn) { if (had && Date.now() - had.at > 36e5) list = []; hooks.alerted?.("Could not be loaded"); clearTimeout(timer); timer = setTimeout(load, 3e4) } } map.getSource("alerts")?.setData(shapes());
 }
 const later = () => { clearTimeout(timer); timer = setTimeout(load, 300) }; map.on("moveend", later); setInterval(later, 5 * 6e4); document.addEventListener("visibilitychange", later); hooks.warnings = later;
 /** A click on an area: all that holds there. The words of each are asked for when it is opened */

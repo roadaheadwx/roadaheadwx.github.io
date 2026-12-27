@@ -129,7 +129,7 @@ let timer; const later = () => { clearTimeout(timer); timer = setTimeout(list, 1
 
 // ---- One report
 const short = () => $("panel").classList.toggle("short", !kept.list && !$("all").hidden);   // no list: the panel is only as high as what is in it
-function show(which) { if (which !== "all" && !document.body.classList.contains("guiding")) bare(false); for (const id of ["all", "one", "about", "trip", "commute"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip" || which === "commute"); document.body.classList.toggle("routed", which === "trip"); short(); $("scroll").scrollTop = 0; hooks.shown?.(which) }
+function show(which) { if (which !== "all" && !document.body.classList.contains("guiding")) bare(false); for (const id of ["all", "one", "about", "saved", "trip", "commute"]) $(id).hidden = id !== which; document.body.classList.toggle("planning", which === "trip" || which === "commute"); document.body.classList.toggle("routed", which === "trip"); short(); $("scroll").scrollTop = 0; hooks.shown?.(which) }
 const back = () => el("button", { className: "back", textContent: "‹ Back", onclick: () => { chosen = null; paint(); if (hooks.back?.()) return; choose(null) } });
 let pop = null; const unpop = () => { const p = pop; pop = null; p?.remove() };   // the details over the map, while the list is off
 /** Moves the map until the whole popup can be seen beside the panel and the buttons */
