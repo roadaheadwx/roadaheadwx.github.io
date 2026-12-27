@@ -11,11 +11,12 @@ function routes() {
 }
 window.car = {
   pad: null, scale: 1, list,
-  async search(text) { const me = ++asked, found = await P.search(text).catch(() => []); if (me === asked) tell("found", found.slice(0, 6)) },
-  go(p) { P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
+  /** Saved drives by their name first, then places. No text: what was chosen before, for when the car lets nobody type */
+  async search(text) { const me = ++asked, own = (await P.saved(text)).slice(0, text ? 3 : 6).map(({ d, ...o }) => o), found = text ? await P.search(text).catch(() => []) : ahead.kept.went ?? []; if (me === asked) tell("found", [...own, ...found].slice(0, 8)) },
+  go(p) { ahead.kept.went = [{ name: p.name, more: p.more ?? "", lon: p.lon, lat: p.lat }, ...(ahead.kept.went ?? []).filter(q => q.name !== p.name || q.more !== (p.more ?? ""))].slice(0, 5); ahead.keep(); P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
   async saved(id) { const d = await keeping.get(id); if (!d) { tell("problem", "This drive is no longer there."); return } P.open(d); routes() },
   start(i) { clearInterval(watch); const t = P.drive; if (!t.routes[i]) return; t.pick = i; guide.start(t, false) },
-  take() { guide.resume() }, end() { clearInterval(watch); if (guide.on) guide.stop(true); else tell("ended", "") }, voice() { guide.voices() }, center() { guide.center() }, around() { guide.around() }, keep() { guide.keepGoing() },
+  take() { guide.resume() }, end() { clearInterval(watch); if (guide.on) guide.stop(true); else tell("ended", "") }, voice() { guide.voices() }, center() { guide.center() }, look() { guide.look() }, around() { guide.around() }, keep() { guide.keepGoing() },
   /** In pixels of the car's screen, which is `wide` */
   room(left, top, right, bottom, wide) { const f = this.scale = innerWidth / wide || 1; [left, top, right, bottom] = [left, top, right, bottom].map(v => Math.round(v * f)); this.pad = { left, top, right, bottom }; credit.style.cssText = `right:${right + 6}px;bottom:${bottom + 4}px`; if (guide.on) map.setPadding(this.pad) },
   pan(x, y) { guide.free(); map.panBy([x * this.scale, y * this.scale], { duration: 0 }) }, zoom(by) { if (by > 0) { guide.free(); map.easeTo({ zoom: map.getZoom() + Math.log2(by), duration: 0 }) } }

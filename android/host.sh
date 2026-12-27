@@ -13,7 +13,7 @@ round() {   # name, what has to be in the log, for how many seconds at most
 P=$2
 round new 'with [0-9]* rows' 45   # never opened on the phone, nothing allowed
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $app android.permission.$p; done; adb emu geo fix -116.2023 43.6150 > /dev/null
-round trip DIRECTIONS 120
+round trip 'toast Overhead' 120
 # No answer from the map's server in a place not seen before, as with poor service: the map is empty, and fills when the server is there again
 ips=$(getent ahosts tiles.openfreemap.org | awk '{print $1}' | sort -u); wall() { for i in $ips; do case $i in *:*) adb shell ip6tables $1 OUTPUT -d $i -j DROP;; *) adb shell iptables $1 OUTPUT -d $i -j DROP;; esac; done; }
 adb emu geo fix -117.4260 47.6588 > /dev/null; wall -I; adb shell am force-stop $app; adb shell am start -W -n $app/.CarHost > /dev/null; sleep 45; shot dead-zone; wall -D

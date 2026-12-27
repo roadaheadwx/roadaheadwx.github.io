@@ -136,5 +136,7 @@ function starts(r, stays, all, times) { return times.map(t => { const p = plan(r
 
 /** What the driver is told of on the way: what is serious, and all that hides the road or lies on it */
 const warned = list => list.filter(q => q.level >= 2 || ["ice", "snow", "blow", "fog", "chains", "surface"].includes(q.kind)), called = q => q.kind === "fog" ? `${q.title}, low visibility` : q.guess ? "Snow or ice possible on the road" : q.title;
-root.drive = { warned, called, HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, google, read, readAll, closest, spot, part, plan, retime, secs, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
+/** Whether a text, typed or spoken, means the drive with this name: each word begins one of the name, or the whole name is in the text */
+const named = (name, text) => { const w = v => v.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), a = w(name), b = w(text ?? ""); return b.every(q => a.some(n => n.startsWith(q))) || a.length > 0 && a.every(n => b.includes(n)) };
+root.drive = { named, warned, called, HOUR, MILE, SERVER, meters, bearing, turned, decode, encode, question, google, read, readAll, closest, spot, part, plan, retime, secs, timeAt, placeAt, heightList, heightAsk, heights, forecastAt, readForecast, pastAsk, readPast, estimate, weather, dangers, blowing, drifts, steps, spells, index, onRoute, counts, blocks, avoidAt, warningsOn, warnedAt, gapOf, starts, number, roadName, seek };
 })(globalThis);

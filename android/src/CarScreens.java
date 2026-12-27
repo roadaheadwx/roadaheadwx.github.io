@@ -76,18 +76,18 @@ final class CarScreens {
     static final class Find extends Base {
         private JSONArray found = new JSONArray();
         private boolean busy;
-        Find(CarContext c, CarMap map) { super(c, map); }
+        Find(CarContext c, CarMap map) { super(c, map); map.run("window.car?.search(\"\")"); }   // the saved drives and the last places, without typing
         @Override public void heard(String what, String json) {
             super.heard(what, json);
             if (what.equals("found")) { found = list(json); busy = false; invalidate(); }
         }
-        private void ask(String text) { if (text.trim().length() < 3) return; map.run("window.car?.search(" + JSONObject.quote(text) + ")"); }
+        private void ask(String text) { if (!text.trim().isEmpty() && text.trim().length() < 3) return; map.run("window.car?.search(" + JSONObject.quote(text.trim()) + ")"); }
         @NonNull @Override public Template onGetTemplate() {
-            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Type or say a place.");
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Say or type a place or a saved drive.");
             for (int i = 0; i < Math.min(room(), found.length()); i++) {
                 JSONObject p = found.optJSONObject(i);
                 if (p == null) continue;
-                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), "window.car?.go(" + p + ")")));
+                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")")));
                 if (!p.optString("more").isEmpty()) r.addText(p.optString("more"));
                 l.addItem(r.build());
             }
@@ -184,12 +184,14 @@ final class CarScreens {
         }
         @NonNull @Override public Template onGetTemplate() {
             boolean voice = step == null || step.optBoolean("voice", true);
+            String look = step == null ? "tilt" : step.optString("look", "tilt");   // how the map lies
             ActionStrip.Builder top = new ActionStrip.Builder();
             if (asked && step != null && step.optBoolean("closed")) top.addAction(new Action.Builder().setTitle("Way around").setOnClickListener(() -> map.run("window.car?.around()")).build());
             top.addAction(new Action.Builder().setIcon(icon(voice ? R.drawable.voice : R.drawable.mute)).setOnClickListener(() -> map.run("window.car?.voice()")).build());
             top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
-                .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build()).build());
+                .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build())
+                .addAction(new Action.Builder().setIcon(icon(look.equals("north") ? R.drawable.look_north : look.equals("ahead") ? R.drawable.look_ahead : R.drawable.look_tilt)).setOnClickListener(() -> map.run("window.car?.look()")).build()).build());
             if (step == null) return t.setNavigationInfo(new RoutingInfo.Builder().setLoading(true).build()).build();
             boolean km = step.optBoolean("km");
             String note = step.optString("note");

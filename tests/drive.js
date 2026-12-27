@@ -59,3 +59,4 @@ console.log("ok");
   const said = { ...p, blow: { until: T0 + 20 * H, list: [[T0, T0 + 3 * H, 3, true, 400], [T0 + 3 * H, T0 + 6 * H, 1, true, null], [T0 + 6 * H, T0 + 7 * H, 1, false, null]] } }; a.deepEqual([0, 3, 6, 8].map(k => D.blowing(said, T0 + k * H, w(40))?.words ?? null), ["Blowing snow, low visibility", "Blowing snow", "Blowing snow possible", null]);
   const calm = { temp: 10, wet: 0, snow: 0, water: 0, kind: 0, gust: 10, vis: 200, storm: 0, code: 0 }; a.deepEqual(D.dangers({ ...calm, blow: { level: 3, words: "x" } }), [["blow", 3, "x"]], "no fog where snow blows"); console.log("ok, blowing snow");
 }
+{ const n = globalThis.drive.named; require("node:assert").deepEqual([n("Mom's house", "moms"), n("The Cabin", "drive to the cabin please"), n("Boise to McCall", "mccall"), n("Work", ""), n("Work", "home"), n("The Cabin", "the lake"), n("Café run", "cafe")], [true, true, true, true, false, false, true]); console.log("ok, names of drives") }

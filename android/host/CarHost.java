@@ -112,7 +112,7 @@ public class CarHost extends Activity {
         else if (at == 1 && t instanceof SearchTemplate) { at = 2; ((SearchTemplate) t).getSearchCallbackDelegate().sendSearchSubmitted("McCall, Idaho", done); }
         else if (at == 2 && t instanceof SearchTemplate && !((SearchTemplate) t).isLoading() && !((SearchTemplate) t).getItemList().getItems().isEmpty()) { at = 3; tap(((SearchTemplate) t).getItemList(), done); }
         else if (at == 3 && t instanceof ListTemplate && !((ListTemplate) t).isLoading() && !((ListTemplate) t).getSingleList().getItems().isEmpty()) { at = 4; tap(((ListTemplate) t).getSingleList(), done); }
-        else if (at == 4 && t instanceof NavigationTemplate && ((NavigationTemplate) t).getNavigationInfo() instanceof RoutingInfo && !((RoutingInfo) ((NavigationTemplate) t).getNavigationInfo()).isLoading()) { at = 5; Log.i("CarHost", "DIRECTIONS " + ((RoutingInfo) ((NavigationTemplate) t).getNavigationInfo()).getCurrentStep().getCue()); }
+        else if (at == 4 && t instanceof NavigationTemplate && ((NavigationTemplate) t).getNavigationInfo() instanceof RoutingInfo && !((RoutingInfo) ((NavigationTemplate) t).getNavigationInfo()).isLoading()) { at = 5; Log.i("CarHost", "DIRECTIONS " + ((RoutingInfo) ((NavigationTemplate) t).getNavigationInfo()).getCurrentStep().getCue()); ((NavigationTemplate) t).getMapActionStrip().getActions().get(2).getOnClickDelegate().sendClick(done); }   // and the button for how the map lies
         else return;
         Log.i("CarHost", "step " + at);
     }
