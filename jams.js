@@ -35,8 +35,8 @@ function said() {
   const text = map.getZoom() < 5 ? "Zoom in to see it" : here && !here.size ? "Not measured here" : here && !some && bad ? "Could not be loaded" : "Main roads that are measured"; if (text !== drawn) small.textContent = drawn = text;
 }
 dressed.push((under, night) => {
-  const before = map.getLayer("over-edge") ? "over-edge" : under; map.addSource("traffic", { type: "geojson", data: NONE }); const layout = { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "level"] };
-  map.addLayer({ id: "traffic-edge", type: "line", source: "traffic", layout: { ...layout, visibility: night ? "visible" : "none" }, paint: { "line-color": "#0a1a2b", "line-width": WIDE(4.4, 7.4), "line-offset": BESIDE } }, before); map.addLayer({ id: "traffic", type: "line", source: "traffic", layout, paint: { "line-color": COLOR(night), "line-width": WIDE(2.8, 4.8), "line-offset": BESIDE } }, before); draw(); look();
+  const before = map.getLayer("lines") ? "lines" : under; map.addSource("traffic", { type: "geojson", data: NONE }); const layout = { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "level"] };
+  map.addLayer({ id: "traffic", type: "line", source: "traffic", layout, paint: { "line-color": COLOR(night), "line-width": WIDE(2.8, 4.8), "line-offset": BESIDE } }, before); draw(); look();
 });
 const click = hooks.click; hooks.click = e => {
   if (click?.(e)) return true; if (!map.getLayer("traffic")) return false; const near = n => [[e.point.x - n, e.point.y - n], [e.point.x + n, e.point.y + n]], f = [0, 4].flatMap(n => map.queryRenderedFeatures(near(n), { layers: ["traffic"] }))[0], s = f && list[f.properties.i]; if (!s || map.queryRenderedFeatures(near(2), { layers: ["worst", "points"] }).length || !s.level && map.queryRenderedFeatures(near(2), { layers: ["lines", "guess"].filter(l => map.getLayer(l)) }).length) return false;

@@ -62,8 +62,8 @@ function menu() {
   line.inner.replaceChildren(...(some ? all.map(f => { const t = el("input", { type: "checkbox", checked: shownIn(f), onchange: () => choose(f, t.checked) }); t.setAttribute("role", "switch"); return el("label", {}, el("i", { className: "minestar", innerHTML: flag(colorOf(f), 22) }), el("span", { textContent: f || "Not in a folder" }), t) }) : [])); if (at >= 0) line.inner.querySelectorAll("input")[at]?.focus();
 }
 /** The sign in a color, drawn once for each style of the map. The foot of the pole is on the place */
-function stamp(h) {   // by day with a soft shadow, at night with a white edge
-  const name = "mine" + h; if (map.hasImage(name)) return name; const c = el("canvas", { width: 64, height: 64 }), g = c.getContext("2d"), p = new Path2D(MARK); g.scale(64 / 24, 64 / 24); if (document.documentElement.classList.contains("dark")) { g.lineJoin = "round"; g.lineWidth = 2.6; g.strokeStyle = "#fff"; g.stroke(p) } else { g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 4; g.shadowOffsetY = 1.5 } g.fillStyle = h; g.fill(p); map.addImage(name, g.getImageData(0, 0, 64, 64), { pixelRatio: 2 }); return name }
+function stamp(h) {   // with a soft shadow
+  const name = "mine" + h; if (map.hasImage(name)) return name; const c = el("canvas", { width: 64, height: 64 }), g = c.getContext("2d"), p = new Path2D(MARK); g.scale(64 / 24, 64 / 24); g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 4; g.shadowOffsetY = 1.5; g.fillStyle = h; g.fill(p); map.addImage(name, g.getImageData(0, 0, 64, 64), { pixelRatio: 2 }); return name }
 function paint() {
   list = spots.read().places; menu(); if (!map.getSource?.("mine")) return;
   map.getSource("mine").setData({ type: "FeatureCollection", features: list.map((q, i) => ({ q, i })).filter(({ q }) => shownIn(q.folder)).map(({ q, i }) => ({ type: "Feature", properties: { i, name: q.name, icon: stamp(colorOf(q.folder)) }, geometry: { type: "Point", coordinates: [q.lon, q.lat] } })) });
