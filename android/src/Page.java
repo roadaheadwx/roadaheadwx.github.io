@@ -117,7 +117,7 @@ abstract class Page {
         String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1);
         if (path.startsWith("get/")) return fetch(path.substring(4));
         if (path.startsWith("area/")) return area(app, u.getPathSegments());
-        String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : "application/json";
+        String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".webp") ? "image/webp" : "application/json";
         try { return new WebResourceResponse(type, "utf-8", 200, "OK", new HashMap<>(), app.getAssets().open(path)); }
         catch (IOException none) { return failed(404); }
     }

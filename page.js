@@ -99,7 +99,7 @@ async function dress() {   // the layers over a style, again after each change o
   map.addLayer({ id: "shut", type: "line", source: "lines", filter: ["==", ["get", "kind"], "closed"], paint: { "line-color": "#fff", "line-width": WIDE(2, 4), "line-dasharray": [1.6, 2.2] } }, under);
   map.addLayer({ id: "points", type: "symbol", source: "points", layout: { "icon-image": ["get", "icon"], "icon-size": WIDE(.62, .95), "symbol-sort-key": ["get", "sort"], "icon-padding": 0 } });
   map.addLayer({ id: "worst", type: "symbol", source: "points", filter: ["==", ["get", "kind"], "closed"], layout: { "icon-image": ["get", "kind"], "icon-size": WIDE(.62, .95), "icon-allow-overlap": true, "icon-ignore-placement": true } });
-  worn = [under, night]; for (const f of dressed) f(under, night); ready = true; paint();
+  worn = [under, night]; for (const f of dressed) f(under, night); ready = true; paint(); window.loading?.step(.8); map.once("idle", () => window.loading?.done());
 }
 function paint() {
   if (!ready) return; const [l, p] = features(); map.getSource("lines").setData(l); map.getSource("points").setData(p);

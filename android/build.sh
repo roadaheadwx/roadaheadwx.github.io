@@ -10,7 +10,7 @@ more=; dbg=; case ${5:-} in debug) more=trial dbg=1;; host) more=host;; esac   #
 sdk=$(p "$ANDROID_HOME"); tools=$(ls -d "$sdk"/build-tools/3[5-9]* | sort -V | tail -1); jar=$(ls "$sdk"/platforms/android-3[6-9]*/android.jar | sort -V | head -1); bat=${win:+.bat}; py=$(command -v python3 || command -v python); [ $win ] && py=python
 work=$(p "$(mktemp -d)"); trap 'rm -rf "$work"' EXIT; mkdir "$work/gen" "$work/classes" "$work/assets"
 libs=$("$py" libs.py "$(p "$PWD")/libs" ${dbg:+debug} | tr -d '\r')
-(cd ..; git ls-files | grep -vE '^(\.github|android|tests|docs|worker)/|^(collect|keyed|stretch|liesmake|camsmake)\.js$|^(oregon|miles)\.json$|^\.gitignore$' | xargs -I{} cp {} "$work/assets/")
+(cd ..; git ls-files | grep -vE '^(\.github|android|tests|docs|worker)/|^(collect|keyed|stretch|liesmake|camsmake)\.js$|^(oregon|miles)\.json$|^\.gitignore$|^load-.*w\.webp$' | xargs -I{} cp {} "$work/assets/")
 "$tools/aapt2" compile --dir res -o "$work/res.zip"
 sep=:; [ $win ] && sep=';'; path=$jar extra= sets= jars= rules=
 for l in $libs; do

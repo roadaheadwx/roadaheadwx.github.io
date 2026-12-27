@@ -132,6 +132,8 @@ if sys.argv[3] == "offline":
     commute()
     # Warnings without a route go on with another app in front, and end when they are told to
     saving()
+    got = page("(async()=>{const l=[];for(let k=1;k<8;k++){const i=new Image();i.src=`load-${k}.webp`;await i.decode().then(()=>l.push(i.naturalWidth),()=>l.push(0))}return JSON.stringify([l,!!document.getElementById('loading'),localStorage.getItem('roadahead-photo')])})()")
+    check("the photos of the loading screen are there, and it has gone", got.startswith("[[760,760,760,760,760,760,760],false,") and "null" not in got, got)
     left = roams(False); look("roaming"); shell("input keyevent HOME"); time.sleep(2); page("roam.on.heard=0,1")
     for lon, lat in left[:5]: at(lon, lat, 54); time.sleep(2)
     check("the location comes with another app in front", page("roam.on?.heard>0") is True); check("the storm is in the notifications, once", shell("dumpsys notification --noredact").count("android.title=String (Severe Thunderstorm Warning)") == 1, str(page("JSON.stringify(guide.recall())")))
