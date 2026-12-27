@@ -57,9 +57,15 @@ at(-116.2023, 43.6150); shell(f"am start -W -n {APP}/.Main")
 check("the page is open", until("!!window.planner&&!!window.regions&&!!window.ahead?.map", 60), front()); time.sleep(8); look("start")
 check("it is the app's page", page("regions.can") is True)
 SPOT = "(()=>{const r=document.querySelector('#toggle').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,innerHeight].map(v=>Math.round(v*devicePixelRatio)).join()})()"
-def pull(up):   # the panel at the bottom, by its handle
-    x, y, h = map(int, page(SPOT).split(",")); shell(f"input swipe {x} {y} {x} {y - h // 5 if up else min(h - 5, y + h // 8)} 300"); time.sleep(2)
-    return page("document.querySelector('#panel').classList.contains('low')")
+def ended():   # how long it takes is said: a service that stays is a fault
+    began = time.time()
+    while "ServiceRecord" in shell(f"dumpsys activity services {APP}/.Drive") and time.time() - began < 15: time.sleep(1)
+    left = shell(f"dumpsys activity services {APP}/.Drive"); check("the service has ended", "ServiceRecord" not in left, f"{time.time() - began:.0f} s " + (left[:1500] + str(page("guide.on")) if "ServiceRecord" in left else ""))
+TOUCHES = """window.T0=Date.now(),window.TT=[],['pointerdown','pointermove','pointerup','pointercancel','click'].forEach(n=>addEventListener(n,e=>TT.push([n.slice(5),Date.now()-T0,Math.round(e.clientY),(e.target.closest?.('[id]')||{}).id,document.getElementById('panel').classList.contains('low')].join(' ')),true)),1"""
+def pull(up):   # the panel at the bottom, by its handle; what the page felt is said
+    x, y, h = map(int, page(SPOT).split(",")); page("TT.length=0,T0=Date.now(),1"); shell(f"input swipe {x} {y} {x} {y - h // 5 if up else min(h - 5, y + h // 8)} 300"); time.sleep(2)
+    print("     handle", x, y, "then", page(SPOT), page("TT.slice(0,14).join(' | ')")); return page("document.querySelector('#panel').classList.contains('low')")
+page(TOUCHES)
 check("the panel is pulled up", pull(True) is False); look("panel"); check("and pushed down", pull(False) is True)
 check("the car's part keeps out of the phone", page("!window.car&&!document.body.classList.contains('car')") is True)
 
@@ -115,7 +121,7 @@ if sys.argv[3] == "offline":
     # The drive, still without a connection
     drive(); look("driving"); print("route line while driving:", page(WAYS)); check("the directions follow", "Drive" in shell(f"dumpsys activity services {APP}") and page("!!guide.on&&!!document.querySelector('#guide')?.textContent") is True, str(page("document.querySelector('#guide')?.innerText?.slice(0,120)")))
     page("document.querySelector('.bar [aria-expanded]').click();[...document.querySelectorAll('.stops .kinds button')][0].click()"); check("gas ahead is listed without a connection", until("document.querySelectorAll('.stops li').length>0", 40), str(page("document.querySelector('.stops')?.innerText?.slice(0,200)"))); look("stops-offline")
-    page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
+    page("guide.stop(true)"); time.sleep(2); ended()
     page("RoadAheadApp.dropArea('ID')"); time.sleep(2); check("a region can be deleted", page("!JSON.parse(RoadAheadApp.areas()).have.ID") is True)
 else:
     # A drive on the phone, then the car takes it over
@@ -142,6 +148,6 @@ else:
     page("RoadAheadApp.told('closed','US 95 at the test')", True); time.sleep(5); check("a closed road ahead is asked about", said(r"Going: ", 10) and page("!!guide.on", True) is True and APP not in adb("logcat", "-d", "-b", "crash"))
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); time.sleep(8); look("back-on-phone")
     check("leaving the car gives the drive back to the phone", until("!!guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
-    page("guide.stop(true)"); time.sleep(2); check("the service has ended", "ServiceRecord" not in shell(f"dumpsys activity services {APP}/.Drive"))
+    page("guide.stop(true)"); time.sleep(2); ended()
 crash = adb("logcat", "-d", "-b", "crash"); check("nothing crashed", APP not in crash and "BROKEN" not in log("CarTrial"), "\n".join(l.split("AndroidRuntime:")[-1].strip() for l in crash.splitlines() if "Caused" in l or "Exception" in l or "roadahead" in l)[:4000] + "\n".join(l for l in log("CarTrial").splitlines() if "BROKEN" in l)[:800])
 if bad: sys.exit("Bad: " + ", ".join(bad))
