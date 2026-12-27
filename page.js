@@ -72,6 +72,12 @@ function features() {
   return [{ type: "FeatureCollection", features: lines }, { type: "FeatureCollection", features: points }];
 }
 map.on("styleimagemissing", e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }) });   // the dark style names a dot that it does not have
+// The map library asks once for each part of the map. What did not come, as with poor service on the road, is asked for again here, until it is there
+{ const torn = new Map(); let timer = 0, pause = 3000; const again = () => { clearTimeout(timer); timer = 0; const all = [...torn]; torn.clear();
+    for (const [id, tiles] of all) { const s = map.getSource(id); if (!s) continue; if (tiles.has("source")) { if (s.url) s.setUrl(s.url); continue } map.refreshTiles(id, [...tiles.values()]) } };
+  map.on("error", e => { const s = e.sourceId && map.getSource(e.sourceId); if (!s || s.type !== "vector" && s.type !== "raster") return; if (!torn.has(e.sourceId)) torn.set(e.sourceId, new Map()); const c = e.tile?.tileID.canonical; torn.get(e.sourceId).set(c ? c.key ?? `${c.z}/${c.x}/${c.y}` : "source", c && { z: c.z, x: c.x, y: c.y });
+    if (!timer) { timer = setTimeout(again, pause); pause = Math.min(pause * 1.6, 20000) } });
+  map.on("data", e => { if (e.tile?.state === "loaded" && !torn.size) pause = 3000 }); addEventListener("online", () => { pause = 3000; if (torn.size) again() }) }
 const dressed = []; let ready = false, worn = null; dressed.push = f => { dressed[dressed.length] = f; if (ready) f(...worn) };   // the style can be there before the script that adds to it
 async function dress() {   // the layers over a style, again after each change of style
   ready = false; map.setStyle(await style(), { diff: false }); await new Promise(r => map.once("style.load", r));
