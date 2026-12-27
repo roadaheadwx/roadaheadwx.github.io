@@ -35,11 +35,16 @@ const spots = {
   went(p) { this.change(v => { v.went = [p, ...v.went.filter(q => q.name !== p.name || q.more !== p.more)].slice(0, 5) }) }
 };
 const naming = (what, name) => prompt(what, name)?.trim().slice(0, 60) || null;
+/** Asks for a name and saves the place. A name that another place has is not taken from it without asking */
+function saveSpot(q, name) {
+  name = naming("Name of this place", name); if (!name) return null; if (spots.read().places.some(p => p.name === name) && !confirm(`You already have "${name}". Replace it with this place?`)) return null;
+  spots.add(name, q); toast(`Saved: ${name}`); return name;
+}
 /** The star beside a chosen place */
 function star(p) {
   const old = p.me ? null : spots.find(p), b = el("button", { className: "x star", title: old ? "Remove from saved places" : "Save this place", ariaPressed: String(!!old), onclick: async () => {
     if (old) { if (confirm(`Remove "${old.name}" from your saved places?`)) { spots.drop(old.id); render() } return }
-    let q = p; if (p.me) try { q = { ...p, ...await here() } } catch (e) { toast(e.message); return } const name = naming("Name of this place", p.me ? "" : p.name); if (!name) return; spots.add(name, q); if (!p.me && p.name !== name) p.name = name; toast(`Saved: ${name}`); render() } });
+    let q = p; if (p.me) try { q = { ...p, ...await here() } } catch (e) { toast(e.message); return } const name = saveSpot(q, p.me ? "" : p.name); if (!name) return; if (!p.me && p.name !== name) p.name = name; render() } });
   b.innerHTML = `<svg viewBox="0 0 24 24" width="21" height="21" fill="${old ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>`; return b;
 }
 /** The saved drives with that name, or with a part of it. No text: all */
@@ -231,15 +236,15 @@ function card() {
   box.replaceChildren(...(no ? [el("i", { className: "no", style: "font-style:normal", textContent: no })] : []), el("button", { type: "button", className: "what", title: "Show the whole drive", onclick: whole }, el("b", {}, el("span", { textContent: to }), time ? el("span", { textContent: `, ${time}` }) : ""), el("small", { textContent: problem || (r ? hardest(r) : "").replace("…", "") || busy || "Loading the forecast…" })), ...(r ? [el("button", { type: "button", className: "start", textContent: "Start", onclick: () => guide.start(t, false) })] : []), el("button", { type: "button", className: "x", title: "Close this drive", textContent: "×", onclick: close }));
 }
 hooks.back = () => { if (route() && !$("one").hidden) { ahead.show("trip"); return true } return false }; hooks.reports = () => { if (!$("trip").hidden && route()) results() };
-// Right click, or a long press on a touch screen: a drive from here or to here
+// Right click, or a long press on a touch screen: a drive from here or to here, or a saved place
 const spotName = p => town(p.lng, p.lat) ? `Near ${town(p.lng, p.lat)}` : `${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}`, menu = el("div", { id: "menu", role: "menu", hidden: true }); document.body.append(menu); let held = false, down = false;   // down: the finger of the long press is still on the screen
 const shut = () => { if (menu.hidden) return false; const inside = menu.contains(document.activeElement); menu.hidden = true; if (inside) map.getCanvas().focus({ preventScroll: true }); return true };
 const from = (i, p) => { shut(); token++; busy = ""; if (!route() && $("trip").hidden) t = blank(); t.places[i < 0 ? t.places.length - 1 : 0] = { name: spotName(p), lon: p.lng, lat: p.lat }; t.avoid = []; show(); find() };
 function offer(p, at, touch) {
-  if (document.body.classList.contains("guiding")) return; const choice = (text, i) => el("button", { role: "menuitem", textContent: text, onclick: () => { if (!down) from(i, p) } });
-  menu.replaceChildren(choice("Start here", 0), choice("End here", -1)); menu.hidden = false; const w = menu.offsetWidth, h = menu.offsetHeight; menu.style.left = Math.max(8, Math.min(at.x + (touch ? -w / 2 : 2), innerWidth - w - 8)) + "px"; menu.style.top = Math.max(8, Math.min(at.y + (!touch ? 2 : at.y - h - 18 >= 8 ? -h - 18 : 26), innerHeight - h - 8)) + "px"; if (!touch) menu.firstChild.focus({ preventScroll: true });
+  if (document.body.classList.contains("guiding")) return; const choice = (text, act) => el("button", { role: "menuitem", textContent: text, onclick: () => { if (!down) act() } });
+  menu.replaceChildren(choice("Start here", () => from(0, p)), choice("End here", () => from(-1, p)), choice("Save location", () => { shut(); if (saveSpot({ name: spotName(p), lon: p.lng, lat: p.lat }, "") && !$("trip").hidden) render() })); menu.hidden = false; const w = menu.offsetWidth, h = menu.offsetHeight; menu.style.left = Math.max(8, Math.min(at.x + (touch ? -w / 2 : 2), innerWidth - w - 8)) + "px"; menu.style.top = Math.max(8, Math.min(at.y + (!touch ? 2 : at.y - h - 18 >= 8 ? -h - 18 : 26), innerHeight - h - 8)) + "px"; if (!touch) menu.firstChild.focus({ preventScroll: true });
 }
-menu.onkeydown = e => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); shut() } else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); (document.activeElement === menu.firstChild ? menu.lastChild : menu.firstChild).focus() } }; menu.oncontextmenu = e => e.preventDefault();
+menu.onkeydown = e => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); shut() } else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const all = [...menu.children]; all.at((all.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1)) % all.length).focus() } }; menu.oncontextmenu = e => e.preventDefault();
 document.addEventListener("pointerdown", e => { if (!menu.contains(e.target) && !map.getCanvas().contains(e.target)) shut() }); map.on("movestart", shut);
 { let timer = null, at = null; const off = () => clearTimeout(timer);
   map.on("contextmenu", e => { e.originalEvent.preventDefault(); if (e.originalEvent.pointerType === "touch" || at) return; offer(e.lngLat, e.point, false) });
