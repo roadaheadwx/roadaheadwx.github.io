@@ -169,8 +169,8 @@ $("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad();
 { // On phones the panel is also pulled up and pushed down, by its handle or the row of places
   let from = null, slid = 0; const p = $("panel"), held = e => phone.matches && e.target.closest("#toggle,#near");
   p.addEventListener("pointerdown", e => { from = e.isPrimary && held(e) ? e.clientY : null });
-  addEventListener("pointermove", e => { if (from === null || !e.isPrimary || Math.abs(e.clientY - from) < 24) return; const down = e.clientY > from; from = null; slid = Date.now(); if (down !== p.classList.contains("low")) { low(down); pad(); later() } });
-  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { from = null });
+  const pull = e => { if (from === null || !e.isPrimary || Math.abs(e.clientY - from) < 24) return; const down = e.clientY > from; from = null; slid = Date.now(); if (down !== p.classList.contains("low")) { low(down); pad(); later() } };
+  addEventListener("pointermove", pull); addEventListener("pointerup", e => { pull(e); from = null }); addEventListener("pointercancel", () => { from = null });   // a slow phone may leave out the last moves: where the finger lifts counts too
   p.addEventListener("click", e => { if (Date.now() - slid < 500 && held(e)) { e.stopPropagation(); e.preventDefault() } }, true);   // the end of a pull is no press
 }
 // What the map shows: chosen in the menu of the layers; the row in the panel says what is on and opens the menu
