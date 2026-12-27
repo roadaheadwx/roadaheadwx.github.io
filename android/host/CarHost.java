@@ -13,8 +13,13 @@ import android.os.Looper;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.Surface;
+import android.graphics.Bitmap;
+import android.graphics.PixelFormat;
+import android.media.Image;
+import android.media.ImageReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import androidx.car.app.CarContext;
 import androidx.car.app.FailureResponse;
 import androidx.car.app.HandshakeInfo;
@@ -47,8 +52,11 @@ public class CarHost extends Activity {
     private ICarApp app;
     private IAppManager screens;
     private ISurfaceCallback map;
-    private SurfaceHolder glass;
-    private int wide, tall;
+    private Surface glass;   // the car's screen: not a part of the phone's, as in a car
+    private ImageReader reader;
+    private int wide, tall, dots;
+    private Bitmap last;
+    private long frames, came;
     private boolean given;
 
     private void ask(String what, Ask a, Then then) {
@@ -113,20 +121,28 @@ public class CarHost extends Activity {
         if (map == null || glass == null || given) return;
         given = true;
         try {
-            Bundleable b = Bundleable.create(new SurfaceContainer(glass.getSurface(), wide, tall, 160));
+            Bundleable b = Bundleable.create(new SurfaceContainer(glass, wide, tall, dots));
             ask("onSurfaceAvailable", c -> map.onSurfaceAvailable(b, c), n -> ask("onVisibleAreaChanged", c -> map.onVisibleAreaChanged(new Rect(wide / 3, 0, wide, tall), c), NONE));
         } catch (Exception bad) { Log.e("CarHost", "BROKEN surface", bad); }
     }
 
     @Override protected void onCreate(Bundle none) {
         super.onCreate(none);
-        SurfaceView v = new SurfaceView(this);
-        v.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder h) { }
-            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int t) { glass = h; wide = w; tall = t; surface(); }
-            @Override public void surfaceDestroyed(SurfaceHolder h) { glass = null; }
-        });
-        setContentView(v);
+        wide = getIntent().getIntExtra("wide", 1280); tall = getIntent().getIntExtra("tall", 720); dots = getIntent().getIntExtra("dots", 160);
+        reader = ImageReader.newInstance(wide, tall, PixelFormat.RGBA_8888, 3); glass = reader.getSurface();
+        reader.setOnImageAvailableListener(r -> { try (Image i = r.acquireLatestImage()) {
+            if (i == null) return; Image.Plane p = i.getPlanes()[0]; int row = p.getRowStride() / p.getPixelStride();
+            if (last == null) last = Bitmap.createBitmap(row, tall, Bitmap.Config.ARGB_8888);
+            last.copyPixelsFromBuffer(p.getBuffer()); frames++; came = SystemClock.elapsedRealtime();
+        } }, main);
+        main.postDelayed(new Runnable() { int n; @Override public void run() {
+            Log.i("CarHost", "picture " + ++n + ": " + frames + " frames, the last " + (came == 0 ? "never" : (SystemClock.elapsedRealtime() - came) + " ms ago"));
+            if (last != null) try (FileOutputStream f = new FileOutputStream(new File(getFilesDir(), "car.png"))) { last.compress(Bitmap.CompressFormat.PNG, 100, f); } catch (Exception bad) { Log.e("CarHost", "no picture", bad); }
+            main.postDelayed(this, 5000);
+        } }, 5000);
+        main.postDelayed(this::connect, getIntent().getIntExtra("wait", 0));
+    }
+    private void connect() {
         long from = SystemClock.elapsedRealtime();
         boolean there = bindService(new Intent("androidx.car.app.CarAppService").setComponent(new ComponentName(this, CarApp.class)), new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, IBinder b) {
