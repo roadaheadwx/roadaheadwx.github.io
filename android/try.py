@@ -107,6 +107,11 @@ def roams(car):   # driving on I-84 without a route, through a made-up storm
     print("     road:", page("JSON.stringify([roam.on?.ref,roam.on?.r?.length,roam.on?.speed])", car)); check("the road is known", page("roam.on?.ref", car) == "I-84")
     check("a notification says that warnings are on", "Weather warnings are on" in shell("dumpsys notification --noredact"))
     return way[i:]
+def saving():   # a drive with a pulled line is saved at once, also while a forecast does not come
+    said = page("""(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),F=window.fetch,shape=[],cum=[],sec=[];window.fetch=(u,o)=>/open-meteo|weather.gov/.test(String(u.url??u))?new Promise(()=>{}):F(u,o);for(let i=0;i<=60;i++){shape.push([-116.2+i*.012,43.6]);cum.push(i*966);sec.push(i*40)}
+      const r={shape,cum,sec,turns:[],ends:[cum[30],cum[60]],length:cum[60],time:2400,title:'T',asked:Date.now()};planner.drive={...planner.blank(),places:[{name:'My location',me:true,lat:43.6,lon:-116.2},{name:'I-84',lat:43.6,lon:-115.84,via:true,reach:30},{name:'B',lat:43.6,lon:-115.48}],stays:[0],routes:[r],pick:0};planner.show();planner.weather(r);planner.render();await w(500);
+      const b=()=>document.querySelectorAll('.going button')[1];b().click();await w(3000);const id=planner.drive.id,d=id&&await keeping.get(id),out=[b().textContent,d?.places.length];if(id)await keeping.drop(id);window.fetch=F;planner.drive=planner.blank();planner.render();return JSON.stringify(out)})()""")
+    check("a changed drive is saved while the forecast is still loading", said == '["Saved",3]', str(said))
 def job(): return shell(f"cmd jobscheduler get-job-state {APP} 31 2>&1").strip()   # its state, or that it could not be found
 def commute():   # a commute through a storm, looked at in the background with the app closed
     page("""(async()=>{const H=36e5,t0=Math.floor(Date.now()/H)*H-6*H,hours=Array.from({length:120},(_,i)=>({t:t0+i*H,end:t0+i*H+H,temp:27,wind:10,gust:20,water:2.5,rain:0,snow:2.5,code:75,storm:0,sky:90,vis:700,kind:2,from:0}));
@@ -126,6 +131,7 @@ def commute():   # a commute through a storm, looked at in the background with t
 if sys.argv[3] == "offline":
     commute()
     # Warnings without a route go on with another app in front, and end when they are told to
+    saving()
     left = roams(False); look("roaming"); shell("input keyevent HOME"); time.sleep(2); page("roam.on.heard=0,1")
     for lon, lat in left[:5]: at(lon, lat, 54); time.sleep(2)
     check("the location comes with another app in front", page("roam.on?.heard>0") is True); check("the storm is in the notifications, once", shell("dumpsys notification --noredact").count("android.title=String (Severe Thunderstorm Warning)") == 1, str(page("JSON.stringify(guide.recall())")))

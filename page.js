@@ -175,12 +175,19 @@ $("toggle").onclick = () => { low(!$("panel").classList.contains("low")); pad();
 }
 // What the map shows: chosen in the menu of the layers; the row in the panel says what is on and opens the menu
 const ROADS = [["surface", "Snow and ice", "Reported"], ["bare", "Dry and wet", "Reported"], ["traffic", "Traffic", ""], ["guess", "Estimated", ""]], SKY = ["alerts", "Weather warnings", "Warnings, watches, advisories"], TILES_ON = Object.entries(KIND).filter(([k]) => k !== "surface");
-const turn = k => { off.has(k) ? off.delete(k) : off.add(k); kept.off = [...off]; keep(); said(); paint(); list(); hooks.guessed?.(); hooks.warnings?.(); hooks.trafficked?.() };
+const turn = (...ks) => { for (const k of ks) off.has(k) ? off.delete(k) : off.add(k); kept.off = [...off]; keep(); said(); paint(); list(); hooks.guessed?.(); hooks.warnings?.(); hooks.trafficked?.() };
 const row = ([k, name, text]) => { const tick = el("input", { type: "checkbox", onchange: () => turn(k) }); tick.setAttribute("role", "switch"); tick.dataset.k = k; return el("label", {}, el("i", { className: "stroke " + k }), el("span", {}, name, el("small", { textContent: text })), tick) };
-$("ways").append(...ROADS.map(row)); $("sky").append(row(SKY)); hooks.alerted = t => { $("sky").querySelector("small").textContent = t || SKY[2] }; $("over").append(...TILES_ON.map(([k, [name]]) => { const b = el("button", { type: "button", onclick: () => turn(k) }, el("img", { src: sign(k), alt: "" }), name); b.dataset.k = k; return b }));
+/** Several switches behind one: the row opens them, its switch is for all of them. fill(box) lists them anew */
+function group(icon, name, all) {
+  const small = el("small"), tick = el("input", { type: "checkbox", ariaLabel: name, onchange: () => all(tick.checked) }), inner = el("div", { className: "groupin", hidden: true }), open = el("button", { type: "button", className: "groupopen", ariaExpanded: "false", onclick() { inner.hidden = !inner.hidden; open.setAttribute("aria-expanded", !inner.hidden) } }, icon, el("span", {}, name, small)); tick.setAttribute("role", "switch");
+  return { box: el("div", { className: "group" }, el("div", { className: "grouprow" }, open, tick), inner), inner, tick, open, small };
+}
+const cond = group(el("i", { className: "stroke surface" }), "Road conditions", on => { const ks = ROADS.map(q => q[0]); if (on) { const was = (kept.roadsOn ?? []).filter(k => ks.includes(k)); turn(...(was.length ? was : ks)) } else { kept.roadsOn = ks.filter(k => !off.has(k)); turn(...kept.roadsOn) } });
+cond.inner.append(...ROADS.map(row)); $("ways").append(cond.box); $("sky").append(row(SKY)); hooks.alerted = t => { $("sky").querySelector("small").textContent = t || SKY[2] }; $("over").append(...TILES_ON.map(([k, [name]]) => { const b = el("button", { type: "button", onclick: () => turn(k) }, el("img", { src: sign(k), alt: "" }), name); b.dataset.k = k; return b }));
 let trouble = ""; hooks.guessTrouble = t => { if (t !== trouble) { trouble = t; said() } };
 function said() {
   for (const t of $("layers").querySelectorAll("[data-k][type=checkbox]")) t.checked = !off.has(t.dataset.k); for (const b of $("over").children) b.setAttribute("aria-pressed", !off.has(b.dataset.k));
+  { const n = ROADS.filter(([k]) => !off.has(k)).length; cond.tick.checked = n > 0; cond.small.textContent = n === ROADS.length ? `All ${n} shown` : n ? ROADS.filter(([k]) => !off.has(k)).map(q => q[1]).join(", ") : "Not shown" }
   $("ways").querySelector("[data-k=guess]").closest("label").querySelector("small").textContent = map.getZoom() < 5 ? "Zoom in to see it" : trouble || "Where no one reports"; const on = Object.keys(KIND).filter(k => !off.has(k)); $("kinds").replaceChildren(el("span", { textContent: "Map layers" }), ...on.map(k => el("img", { src: sign(k), alt: KIND[k][0] })));
 }
 // What a layer shows, beside the menu while the pointer or the keyboard is on it
@@ -218,5 +225,5 @@ map.on("mousemove", e => { if (ready) map.getCanvas().style.cursor = map.queryRe
 let dressing = false, anew = false; const start = async () => { if (dressing) { anew = true; return } dressing = true; try { do { anew = false; await dress() } while (anew) } catch { $("age").textContent = "The map could not be loaded"; setTimeout(start, 15000) } dressing = false }; start(); dark.addEventListener("change", start);   // one change of style after the other
 fetch("areas.json").then(r => r.json()).then(a => { areas = a; paint(); list() }).catch(() => {}).finally(() => known()); pad(); if (!kept.view) map.fitBounds([[-125, 34], [-106, 52]], { animate: false, padding: 10 }); age(); load();
 hooks.guessing = () => !off.has("guess"); hooks.alerting = () => !off.has("alerts");
-window.ahead = { isOff: k => off.has(k), bare, map, choose, bubble, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, stateAt, get states() { return areas?.names ?? {} }, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
+window.ahead = { group, isOff: k => off.has(k), bare, map, choose, bubble, show, low, pad, sign, face, TYPE, KIND, el, ago, clock, date, kept, keep, hooks, dressed, WIDE, dark, phone, areasIn, stateAt, get states() { return areas?.names ?? {} }, has, NAMES, words, get every() { return every }, get data() { return data }, get ready() { return ready }, get reports() { return reports } };
 })();
