@@ -44,7 +44,7 @@ final class CarMap extends Page implements SurfaceCallback {
     private Presentation stage;
     private Rect room;
     private int dots = 160;
-    private boolean driving;
+    private boolean driving, roaming;
 
     CarMap(CarContext car) {
         this.car = car;
@@ -61,7 +61,7 @@ final class CarMap extends Page implements SurfaceCallback {
     private void begin() { open(new android.view.ContextThemeWrapper(car, R.style.App), "#car"); }
     @Override boolean car() { return true; }
     @Override boolean night() { return car.isDarkMode(); }
-    boolean allowed() { return car.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
+    @Override boolean allowed() { return car.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
     // ---- The map: the page is on a display of its own, whose picture goes onto the car's screen
     @Override public void onSurfaceAvailable(@NonNull SurfaceContainer to) {
@@ -99,11 +99,25 @@ final class CarMap extends Page implements SurfaceCallback {
             return;
         }
         driving = true;
+        roaming = false;
         Drive.page = this;
         try { car.startForegroundService(new Intent(car, Drive.class)); car.getCarService(NavigationManager.class).navigationStarted(); }
         catch (RuntimeException no) { android.util.Log.w("RoadAhead", "no navigation", no); CarToast.makeText(car, "Android did not allow navigation to start. Open Road Ahead on your phone once.", CarToast.LENGTH_LONG).show(); }
     }
+    @Override void roam(boolean on) {
+        if (on) {
+            if (driving || roaming || !allowed()) return;
+            roaming = true;
+            Drive.page = this;
+            try { car.startForegroundService(new Intent(car, Drive.class).putExtra("quiet", true)); }
+            catch (RuntimeException no) { roaming = false; Drive.page = null; android.util.Log.w("RoadAhead", "no warnings without a route", no); }
+        } else if (roaming) {
+            roaming = false;
+            if (Drive.page == this) { Drive.page = null; car.stopService(new Intent(car, Drive.class)); }
+        }
+    }
     @Override void rest() {
+        roam(false);
         step = null;
         if (!driving) return;
         driving = false;
@@ -112,7 +126,7 @@ final class CarMap extends Page implements SurfaceCallback {
     }
     @Override void step(String what) { step = what; hear("step", what); }
     @Override void told(String what, String json) {
-        if (what.equals("ready")) { tellRoom(); if (Main.phone != null && Main.phone.driving()) Main.phone.run("window.guide?.hand()"); }   // a drive that began on the phone goes on here
+        if (what.equals("ready")) { tellRoom(); if (Main.phone != null) Main.phone.run(Main.phone.driving() ? "window.guide?.hand()" : "window.roam?.stop()"); }   // a drive that began on the phone goes on here
         if (what.equals("ended")) step = null;
         if (what.equals("handed")) { finish(); return; }
         hear(what, json);

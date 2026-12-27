@@ -21,7 +21,7 @@ import android.widget.Toast;
 public class Main extends Activity {
     static final int PLACE = 1, DRIVE = 2, NOTES = 3;
     static Phone phone;
-    boolean driving, full, light;   // full: the map without the phone's bars; light: a light map lies under the status bar
+    boolean driving, roaming, front, full, light;   // full: the map without the phone's bars; light: a light map lies under the status bar
     GeolocationPermissions.Callback asking;
     private Phone page;
 
@@ -94,6 +94,21 @@ public class Main extends Activity {
     class Phone extends Page {
         @Override boolean car() { return false; }
         boolean driving() { return driving; }
+        @Override boolean allowed() { return Main.this.allowed(); }
+
+        @Override void roam(boolean on) {
+            if (on) {
+                if (driving || roaming || !allowed() || CarMap.on != null) return;
+                roaming = true;
+                Drive.page = this;
+                try { startForegroundService(new Intent(Main.this, Drive.class).putExtra("quiet", true)); }
+                catch (RuntimeException no) { roaming = false; Drive.page = null; }   // not while another app is in front
+            } else if (roaming) {
+                roaming = false;
+                if (Drive.page == this) { Drive.page = null; stopService(new Intent(Main.this, Drive.class)); }
+                if (!front && web != null) web.onPause();
+            }
+        }
 
         @Override void drive() {
             if (CarMap.on != null) { run("window.guide?.hand()"); return; }   // the car's screen goes on with it
@@ -104,6 +119,7 @@ public class Main extends Activity {
                 return;
             }
             driving = true;
+            roaming = false;
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             Drive.page = this;
             try { startForegroundService(new Intent(Main.this, Drive.class)); }
@@ -114,7 +130,7 @@ public class Main extends Activity {
         @Override void light(boolean on) { if (on != light) { light = on; bars(); } }
 
         @Override void rest() {
-            driving = false;
+            driving = roaming = false;
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Drive.page == this) { Drive.page = null; stopService(new Intent(Main.this, Drive.class)); }
         }
@@ -137,7 +153,7 @@ public class Main extends Activity {
             requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PLACE);
         }
 
-        @Override void gone() { if (driving) { Drive.speak("Navigation stopped."); rest(); } recreate(); }
+        @Override void gone() { if (driving) Drive.speak("Navigation stopped."); if (driving || roaming) rest(); recreate(); }
     }
 
     @Override public void onRequestPermissionsResult(int what, String[] names, int[] given) {
@@ -146,10 +162,10 @@ public class Main extends Activity {
         else if (what == PLACE && asking != null) { asking.invoke(Page.HOME, allowed() || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED, false); asking = null; }
     }
 
-    @Override protected void onPause() { super.onPause(); if (!driving && page.web != null) page.web.onPause(); }   // while driving the page goes on
-    @Override protected void onResume() { super.onResume(); if (page.web != null) page.web.onResume(); }
+    @Override protected void onPause() { super.onPause(); front = false; if (!driving && !roaming && page.web != null) page.web.onPause(); }   // while driving the page goes on
+    @Override protected void onResume() { super.onResume(); front = true; if (page.web != null) page.web.onResume(); }
     @Override protected void onDestroy() {
-        if (driving) page.rest();
+        if (driving || roaming) page.rest();
         if (phone == page) phone = null;
         WebView old = page.web; page.web = null; old.destroy();
         super.onDestroy();

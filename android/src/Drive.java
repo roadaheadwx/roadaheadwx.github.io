@@ -36,6 +36,7 @@ public class Drive extends Service implements LocationListener {
     private PowerManager.WakeLock awake;
     private String title = "Navigation is on", text = "", shown = "";
     private int count, warned;
+    private boolean quiet;   // only for warnings, without a route
 
     @Override public IBinder onBind(Intent none) { return null; }
 
@@ -62,15 +63,26 @@ public class Drive extends Service implements LocationListener {
     }
 
     @Override public int onStartCommand(Intent what, int flags, int id) {
+        if (what != null && what.hasExtra("quit")) {
+            Page p = page;
+            if (quiet && p != null) p.run("window.roam?.quit()");
+            if (quiet || p == null) stopSelf();
+            return START_NOT_STICKY;
+        }
+        quiet = what != null && what.getBooleanExtra("quiet", false);
+        title = quiet ? "Weather warnings are on" : "Navigation is on";
+        text = quiet ? "For the road ahead while you drive" : "";
+        shown = "";
+        int each = quiet ? 5000 : 1000;
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, make(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); else startForeground(NOTE, make());
             awake.acquire(16 * 3600 * 1000L);
             LocationManager where = getSystemService(LocationManager.class);
             String by = Build.VERSION.SDK_INT >= 31 && where.hasProvider(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : LocationManager.GPS_PROVIDER;
             where.removeUpdates(this);
-            if (Build.VERSION.SDK_INT >= 31) where.requestLocationUpdates(by, new android.location.LocationRequest.Builder(1000).setQuality(android.location.LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this);
-            else where.requestLocationUpdates(by, 1000, 0, this, Looper.getMainLooper());
-        } catch (RuntimeException no) { speech("Your location is not available.", true); stopSelf(); }
+            if (Build.VERSION.SDK_INT >= 31) where.requestLocationUpdates(by, new android.location.LocationRequest.Builder(each).setQuality(android.location.LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this);
+            else where.requestLocationUpdates(by, each, 0, this, Looper.getMainLooper());
+        } catch (RuntimeException no) { if (!quiet) speech("Your location is not available.", true); stopSelf(); }
         return START_NOT_STICKY;
     }
 
@@ -117,6 +129,7 @@ public class Drive extends Service implements LocationListener {
         Notification.Builder b = new Notification.Builder(this, "drive").setSmallIcon(R.drawable.note).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setCategory(Notification.CATEGORY_NAVIGATION).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open());
+        if (quiet) b.addAction(new Notification.Action.Builder(null, "Stop", PendingIntent.getService(this, 1, new Intent(this, Drive.class).putExtra("quit", true), PendingIntent.FLAG_IMMUTABLE)).build());
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
     }

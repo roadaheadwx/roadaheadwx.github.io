@@ -45,7 +45,21 @@ final class CarScreens {
         CarIcon icon(int of) { return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), of)).build(); }
         /** Directions are on, begun here or handed over by the phone */
         void begun() { if (!(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
-        @Override public void heard(String what, String json) { if (what.equals("step")) begun(); }
+        @Override public void heard(String what, String json) {
+            if (what.equals("step")) begun();
+            if (what.equals("say")) toast(json);
+            if (what.equals("grave")) grave(json);   // also without a route
+        }
+        /** A warning of a tornado, a severe storm or a flash flood: large, over what is there */
+        void grave(String json) {
+            String title, text;
+            try { JSONObject o = new JSONObject(json); title = o.getString("title"); text = o.optString("text"); } catch (JSONException none) { return; }
+            if (getCarContext().getCarAppApiLevel() >= 5) {
+                getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(2, CarText.create(title), 20000).setSubtitle(CarText.create(text)).setIcon(icon(R.drawable.danger))
+                    .addAction(new Action.Builder().setTitle("OK").setOnClickListener(() -> { }).build()).build());
+                android.util.Log.i("RoadAhead", "alert " + title);
+            } else toast(title + ": " + text);
+        }
         /** Asks for the routes of a saved drive, or for those to a place */
         static String open(JSONObject p) { return p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")"; }
         static JSONArray list(String json) { try { return new JSONArray(json); } catch (JSONException none) { return new JSONArray(); } }
@@ -153,16 +167,6 @@ final class CarScreens {
                     .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> { asked = false; map.run("window.car?.keep()"); invalidate(); }).build()).build());
             } else toast("Road closed ahead: " + text);
             invalidate();
-        }
-        /** A warning of a tornado, a severe storm or a flash flood: large, over the directions */
-        private void grave(String json) {
-            String title, text;
-            try { JSONObject o = new JSONObject(json); title = o.getString("title"); text = o.optString("text"); } catch (JSONException none) { return; }
-            if (getCarContext().getCarAppApiLevel() >= 5) {
-                getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(2, CarText.create(title), 20000).setSubtitle(CarText.create(text)).setIcon(icon(R.drawable.danger))
-                    .addAction(new Action.Builder().setTitle("OK").setOnClickListener(() -> { }).build()).build());
-                android.util.Log.i("RoadAhead", "alert " + title);
-            } else toast(title + ": " + text);
         }
         private static Distance far(double m, boolean km) {
             if (km) return m < 950 ? Distance.create(Math.round(m / 10) * 10, Distance.UNIT_METERS) : Distance.create(m / 1000, m < 9950 ? Distance.UNIT_KILOMETERS_P1 : Distance.UNIT_KILOMETERS);

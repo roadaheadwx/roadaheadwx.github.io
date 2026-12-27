@@ -40,7 +40,7 @@ def until(js, seconds, every=2, car=False):
             if got is not True: print("     last:", str(got)[:600])
             return got is True
         time.sleep(every)
-def at(lon, lat): adb("emu", "geo", "fix", str(lon), str(lat))
+def at(lon, lat, knots=None): adb("emu", "geo", "fix", str(lon), str(lat), *([] if knots is None else ["800", "8", str(knots)]))
 def front(): m = re.search(r"mCurrentFocus=(.*)", shell("dumpsys window")); return m.group(1) if m else ""
 def log(tag): return adb("logcat", "-d", "-s", f"{tag}:*", "AndroidRuntime:E")
 def said(what, seconds):
@@ -90,6 +90,17 @@ def drive():
     for lon, lat in way: at(lon, lat); time.sleep(1.2)
     return way
 
+def roams(car):   # driving on I-84 without a route, through a made-up storm
+    page("""(()=>{window.wayWas=alerts.onWay;alerts.onWay=async r=>{r.warnFailed=false;r.warned=[{id:'KBOI.SV.W.0002',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]}})()""", car)
+    way = json.loads(page("""(async()=>{const l=(await roam.roads(follow.tileOf([-116.25,43.585]))).filter(r=>r.ref==='I-84'&&r.oneway===1).sort((a,b)=>b.line.length-a.line.length)[0],w=drive.bearing(l.line[0],l.line[1]),f=await follow.follow(l.line[0],w,9000,roam.roads,28),r=follow.route(f,28);return JSON.stringify([...Array(60)].map((_,i)=>{const s=drive.spot(r,i*70);return [s.lon,s.lat]}))})()""", car)); adb("logcat", "-c"); began = time.time(); on = False
+    for i, (lon, lat) in enumerate(way):
+        at(lon, lat, 54); time.sleep(1)
+        if not on and i % 3 == 2: on = page("!!roam.on", car) is True
+        if on and page("!!roam.on?.r", car) is True: break
+    check("driving without a route is noticed", on, f"{time.time() - began:.0f} s " + str(page("JSON.stringify([RoadAheadApp.placed(),RoadAheadApp.roams(),document.hidden,ahead.kept.roam])", car)))
+    print("     road:", page("JSON.stringify([roam.on?.ref,roam.on?.r?.length,roam.on?.speed])", car)); check("the road is known", page("roam.on?.ref", car) == "I-84")
+    check("a notification says that warnings are on", "Weather warnings are on" in shell("dumpsys notification --noredact"))
+    return way[i:]
 def job(): return shell(f"cmd jobscheduler get-job-state {APP} 31 2>&1").strip()   # its state, or that it could not be found
 def commute():   # a commute through a storm, looked at in the background with the app closed
     page("""(async()=>{const H=36e5,t0=Math.floor(Date.now()/H)*H-6*H,hours=Array.from({length:120},(_,i)=>({t:t0+i*H,end:t0+i*H+H,temp:27,wind:10,gust:20,water:2.5,rain:0,snow:2.5,code:75,storm:0,sky:90,vis:700,kind:2,from:0}));
@@ -108,6 +119,12 @@ def commute():   # a commute through a storm, looked at in the background with t
 
 if sys.argv[3] == "offline":
     commute()
+    # Warnings without a route go on with another app in front, and end when they are told to
+    left = roams(False); look("roaming"); shell("input keyevent HOME"); time.sleep(2); page("roam.on.heard=0,1")
+    for lon, lat in left[:5]: at(lon, lat, 54); time.sleep(2)
+    check("the location comes with another app in front", page("roam.on?.heard>0") is True); check("the storm is in the notifications, once", shell("dumpsys notification --noredact").count("android.title=String (Severe Thunderstorm Warning)") == 1, str(page("JSON.stringify(guide.recall())")))
+    shell("cmd statusbar expand-notifications"); time.sleep(3); look("roaming-note"); shell("cmd statusbar collapse"); shell(f"am start -W -n {APP}/.Main"); time.sleep(2)
+    page("alerts.onWay=wayWas;roam.quit()"); ended(); at(-116.2023, 43.6150, 0)
     # Idaho is downloaded, then the connection goes
     page("RoadAheadApp.cellAreas(true);regions.open()"); check("the list of regions is there", until("document.querySelectorAll('#areas li').length>3", 40), str(page("document.querySelectorAll('#areas li').length"))); look("regions")
     page("[...document.querySelectorAll('#areas li')].find(l=>/Idaho/.test(l.textContent)).querySelector('button').click()"); time.sleep(3); look("loading")
@@ -145,6 +162,9 @@ else:
     print("sizes:", page("JSON.stringify([innerWidth,innerHeight,car.pad,document.getElementById('credit').getBoundingClientRect(),getComputedStyle(document.getElementById('credit')).cssText.slice(0,80),matchMedia('(prefers-color-scheme:dark)').matches,ahead.map.queryRenderedFeatures({layers:['ways']}).length])", True))
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("!!guide.on", True) is True)
     page("car.end()", True); time.sleep(3); check("End goes back to the list", said(r"Home: ", 10))
+
+    # Without a route the car shows a storm too, over the list
+    roams(True); time.sleep(4); look("car-roaming"); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); page("alerts.onWay=wayWas,1", True)
 
     # A new drive from the car
     adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); check("the car finds places", said(r"Find: .*McCall", 25), log("CarTrial")[-600:])

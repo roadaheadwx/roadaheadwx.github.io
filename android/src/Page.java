@@ -62,6 +62,9 @@ abstract class Page {
     /** Navigation begins: the page wants to hear every location */
     abstract void drive();
     abstract void rest();
+    /** The location for warnings without a route, on or off */
+    abstract void roam(boolean on);
+    abstract boolean allowed();
     abstract void link(Uri to);
     abstract void place(String origin, GeolocationPermissions.Callback answer);
     /** The page's process ended. The view cannot be used any more */
@@ -175,6 +178,9 @@ abstract class Page {
         @JavascriptInterface public boolean car() { return Page.this.car(); }
         @JavascriptInterface public void start() { later(Page.this::drive); }
         @JavascriptInterface public void stop() { later(Page.this::rest); }
+        @JavascriptInterface public void roam(boolean on) { later(() -> Page.this.roam(on)); }
+        @JavascriptInterface public boolean placed() { return allowed(); }
+        @JavascriptInterface public boolean roams() { return Page.this.car() || CarMap.on == null; }   // the car's screen does it when it is there
         @JavascriptInterface public void say(String text, boolean urgent) { Drive.speak(text, urgent); }
         @JavascriptInterface public void warn(String title, String text) { Drive.warn(title, text); }
         @JavascriptInterface public void askNotes() { later(Page.this::notes); }
