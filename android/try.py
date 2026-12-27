@@ -68,9 +68,11 @@ def ended():   # how long it takes is said: a service that stays is a fault
     began = time.time()
     while "ServiceRecord" in shell(f"dumpsys activity services {APP}/.Drive") and time.time() - began < 15: time.sleep(1)
     left = shell(f"dumpsys activity services {APP}/.Drive"); check("the service has ended", "ServiceRecord" not in left, f"{time.time() - began:.0f} s " + (left[:1500] + str(page("guide.on")) if "ServiceRecord" in left else ""))
-def pull(up):   # the panel at the bottom, by its handle
-    x, y, h = map(int, still().split(",")); shell(f"input swipe {x} {y} {x} {y - h // 5 if up else min(h - 5, y + h // 8)} 300"); time.sleep(2)
-    return page("document.querySelector('#panel').classList.contains('low')")
+TOUCHES = """window.T0=Date.now(),window.TT=[],['pointerdown','pointermove','pointerup','pointercancel','click'].forEach(n=>addEventListener(n,e=>TT.push([n.slice(5),Date.now()-T0,Math.round(e.clientY),(e.target.closest?.('[id]')||{}).id,document.getElementById('panel').classList.contains('low')].join(' ')),true)),1"""
+def pull(up):   # the panel at the bottom, by its handle; what the page felt is said
+    x, y, h = map(int, still().split(",")); page("TT.length=0,T0=Date.now(),1"); shell(f"input swipe {x} {y} {x} {y - h // 5 if up else min(h - 5, y + h // 8)} 300"); time.sleep(2)
+    print("     handle", x, y, "then", page(SPOT), page("TT.slice(0,14).join(' | ')")); return page("document.querySelector('#panel').classList.contains('low')")
+page(TOUCHES)
 check("the panel is pulled up", pull(True) is False); look("panel"); check("and pushed down", pull(False) is True)
 check("the car's part keeps out of the phone", page("!window.car&&!document.body.classList.contains('car')") is True)
 
