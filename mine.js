@@ -62,7 +62,8 @@ function menu() {
   line.inner.replaceChildren(...(some ? all.map(f => { const t = el("input", { type: "checkbox", checked: shownIn(f), onchange: () => choose(f, t.checked) }); t.setAttribute("role", "switch"); return el("label", {}, el("i", { className: "minestar", innerHTML: flag(colorOf(f), 22) }), el("span", { textContent: f || "Not in a folder" }), t) }) : [])); if (at >= 0) line.inner.querySelectorAll("input")[at]?.focus();
 }
 /** The sign in a color, drawn once for each style of the map. The foot of the pole is on the place */
-function stamp(h) { const name = "mine" + h; if (map.hasImage(name)) return name; const c = el("canvas", { width: 64, height: 64 }), g = c.getContext("2d"), p = new Path2D(MARK); g.scale(64 / 24, 64 / 24); g.lineJoin = "round"; g.lineWidth = 2.6; g.strokeStyle = "#fff"; g.stroke(p); g.fillStyle = h; g.fill(p); map.addImage(name, g.getImageData(0, 0, 64, 64), { pixelRatio: 2 }); return name }
+function stamp(h) {   // by day with a soft shadow, at night with a white edge
+  const name = "mine" + h; if (map.hasImage(name)) return name; const c = el("canvas", { width: 64, height: 64 }), g = c.getContext("2d"), p = new Path2D(MARK); g.scale(64 / 24, 64 / 24); if (document.documentElement.classList.contains("dark")) { g.lineJoin = "round"; g.lineWidth = 2.6; g.strokeStyle = "#fff"; g.stroke(p) } else { g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 4; g.shadowOffsetY = 1.5 } g.fillStyle = h; g.fill(p); map.addImage(name, g.getImageData(0, 0, 64, 64), { pixelRatio: 2 }); return name }
 function paint() {
   list = spots.read().places; menu(); if (!map.getSource?.("mine")) return;
   map.getSource("mine").setData({ type: "FeatureCollection", features: list.map((q, i) => ({ q, i })).filter(({ q }) => shownIn(q.folder)).map(({ q, i }) => ({ type: "Feature", properties: { i, name: q.name, icon: stamp(colorOf(q.folder)) }, geometry: { type: "Point", coordinates: [q.lon, q.lat] } })) });
@@ -74,7 +75,7 @@ const was = hooks.click; hooks.click = e => {
 };
 dressed.push((under, night) => {
   map.addSource("mine", { type: "geojson", data: EMPTY });
-  map.addLayer({ id: "mine", type: "symbol", source: "mine", layout: { "icon-image": ["get", "icon"], "icon-offset": [7.7, -13.3], "icon-size": ["interpolate", ["linear"], ["zoom"], 4, .7, 9, 1], "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 7, ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 12.5, "text-anchor": "top", "text-offset": [0, .35], "text-optional": true, "text-max-width": 9 }, paint: { "text-color": night ? "#dfe8ef" : "#14202b", "text-halo-color": night ? "#17212b" : "#fff", "text-halo-width": 1.8 } }); paint();
+  map.addLayer({ id: "mine", type: "symbol", source: "mine", layout: { "icon-image": ["get", "icon"], "icon-offset": [7.7, -13.3], "icon-size": ["interpolate", ["linear"], ["zoom"], 4, .7, 9, 1], "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 7, ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 12.5, "text-anchor": "top", "text-offset": [0, .35], "text-optional": true, "text-max-width": 9 }, paint: ahead.ink() }); paint();
 });
 const dyed = async () => { try { dye(await folders()) } catch {} }, news = () => { paint(); dyed() };   // dye changes nothing once all have one
 document.addEventListener("spots", news); document.addEventListener("drives", dyed); document.addEventListener("synced", dyed); addEventListener("storage", e => { if (e.key === "roadahead-places") paint() }); news();

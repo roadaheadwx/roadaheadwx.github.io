@@ -50,7 +50,7 @@ function strip(r) {
 }
 const was = hooks.click; hooks.click = e => { if (guiding() || !tick.checked || !map.getLayer("cams")) return was?.(e); const f = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["cams"] })[0], q = f && list[f.properties.i]; if (!q) return was?.(e); setTimeout(() => card(q)); return true };
 dressed.push(() => {
-  map.addSource("cams", { type: "geojson", data: EMPTY }); if (!map.hasImage("cam")) { const i = new Image(48, 48); i.onload = () => { if (!map.hasImage("cam")) map.addImage("cam", i, { pixelRatio: 2 }) }; i.src = picture }
+  map.addSource("cams", { type: "geojson", data: EMPTY }); if (!map.hasImage("cam")) { const i = new Image(48, 48); i.onload = () => { if (!map.hasImage("cam")) map.addImage("cam", i, { pixelRatio: 2 }) }; i.src = ahead.soft(picture) }
   map.addLayer({ id: "cams", type: "symbol", source: "cams", minzoom: FROM, layout: { visibility: "none", "icon-image": "cam", "icon-size": ["interpolate", ["linear"], ["zoom"], 7, .7, 11, .95], "icon-padding": 3 } }, map.getLayer("points") ? "points" : undefined); paint();
 });
 map.on("zoomend", tell); new MutationObserver(() => { if (tick.checked && map.getLayer("cams") && (map.getLayoutProperty("cams", "visibility") === "none") !== guiding()) paint() }).observe(document.body, { attributeFilter: ["class"] }); tell();

@@ -120,8 +120,8 @@ const was = hooks.click; hooks.click = e => {
 };
 Object.assign(root.places, { load, named, ask, draw, turn, picture, get on() { return on } });
 dressed.push((under, night) => {
-  map.addSource("shops", { type: "geojson", data: EMPTY }); for (const k in GLYPH) if (!map.hasImage("shop-" + k)) { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage("shop-" + k)) map.addImage("shop-" + k, i, { pixelRatio: 2 }) }; i.src = picture(k) }
-  map.addLayer({ id: "shops", type: "symbol", source: "shops", layout: { "icon-image": ["concat", "shop-", ["get", "kind"]], "icon-size": .95, "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 11, ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 1.1], "text-optional": true, "text-max-width": 9 }, paint: { "text-color": night ? "#dfe8ef" : "#14202b", "text-halo-color": night ? "#17212b" : "#fff", "text-halo-width": 1.6 } });
+  map.addSource("shops", { type: "geojson", data: EMPTY }); for (const k in GLYPH) if (!map.hasImage("shop-" + k)) { const i = new Image(56, 56); i.onload = () => { if (!map.hasImage("shop-" + k)) map.addImage("shop-" + k, i, { pixelRatio: 2 }) }; i.src = ahead.soft(picture(k)) }
+  map.addLayer({ id: "shops", type: "symbol", source: "shops", layout: { "icon-image": ["concat", "shop-", ["get", "kind"]], "icon-size": .95, "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 11, ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 1.1], "text-optional": true, "text-max-width": 9 }, paint: ahead.ink() });
   if (shown.length) draw(shown, on ?? "gas");
 });
 })(globalThis);
