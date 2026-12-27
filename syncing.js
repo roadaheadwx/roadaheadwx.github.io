@@ -23,7 +23,11 @@ const text = () => !syncer.code() ? "Saved on this device only." : state === "bu
 const syncer = createDriveSync({ url: SERVICE, storage: localStorage, read: () => mine, apply, plain: p => { const { edited, ...rest } = p; return JSON.stringify(rest) }, report(s, more) {
   state = s; if (s === "done" || s === "large") at = new Date(); large = more instanceof Array ? more : []; if (s === "gone") note = "The synced copy was deleted on another device. Your drives are still here."; tell(); if (s === "gone" && box.open) draw();
 } });
-function tell() { for (const e of document.querySelectorAll(".syncsay")) e.textContent = text() }
+function tell() { for (const e of document.querySelectorAll(".syncsay")) e.textContent = text(); for (const e of document.querySelectorAll(".syncrow")) e.dataset.s = syncer.code() ? state : "" }
+function row() {   // what opens the window, with how it stands
+  const b = el("button", { type: "button", className: "syncrow", innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4M4 13a8 8 0 0 0 14.3 4"/><path d="M5 2.8V7.2h4.4M19 21.2v-4.4h-4.4"/></svg>', onclick: () => open() });
+  b.dataset.s = syncer.code() ? state : ""; b.append(el("span", {}, el("b", { textContent: "Sync" }), el("small", { className: "syncsay", textContent: text() }))); return b;
+}
 async function during(work) { if (working) return; working = true; box.classList.add("wait"); try { await work() } catch { say("Could not reach the sync service. Try again in a moment.") } working = false; box.classList.remove("wait") }
 function say(t) { note = t; const p = box.querySelector(".note"); if (p) p.textContent = t }
 async function copy(what, name) { try { await navigator.clipboard.writeText(what); say(`${name} copied.`) } catch { box.querySelector("input")?.select(); say("Copying is blocked here. Select the code and copy it.") } }
@@ -53,7 +57,7 @@ function linked() { const m = /^#sync=(.+)$/.exec(location.hash); if (!m) return
 /** The button is there once the service has answered */
 async function begin() {
   await load().catch(() => {}); if (!kept.sync && !syncer.code()) try { const r = await fetch(SERVICE, { headers: { "X-Code": "0".repeat(64) }, cache: "no-store", signal: AbortSignal.timeout(8000) }); if (r.status !== 404) return; kept.sync = true; keep() } catch { return }
-  document.getElementById("foot").append(el("button", { id: "syncs", textContent: "Sync", onclick: () => open() })); window.syncing.row = () => [el("p", { className: "soft" }, el("span", { className: "syncsay", textContent: text() }), " ", el("button", { className: "link", textContent: "Sync", onclick: () => open() }))]; document.dispatchEvent(new Event("synced")); addEventListener("hashchange", linked); linked(); syncer.sync();
+  document.getElementById("foot").prepend(row()); window.syncing.row = () => [row()]; document.dispatchEvent(new Event("synced")); addEventListener("hashchange", linked); linked(); syncer.sync();
 }
 window.syncing = { pack, unpack, row: () => [], now, syncer }; begin();
 })();

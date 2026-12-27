@@ -56,6 +56,11 @@ for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS"
 at(-116.2023, 43.6150); shell(f"am start -W -n {APP}/.Main")
 check("the page is open", until("!!window.planner&&!!window.regions&&!!window.ahead?.map", 60), front()); time.sleep(8); look("start")
 check("it is the app's page", page("regions.can") is True)
+SPOT = "(()=>{const r=document.querySelector('#toggle').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,innerHeight].map(v=>Math.round(v*devicePixelRatio)).join()})()"
+def pull(up):   # the panel at the bottom, by its handle
+    x, y, h = map(int, page(SPOT).split(",")); shell(f"input swipe {x} {y} {x} {y - h // 5 if up else min(h - 5, y + h // 8)} 300"); time.sleep(2)
+    return page("document.querySelector('#panel').classList.contains('low')")
+check("the panel is pulled up", pull(True) is False); look("panel"); check("and pushed down", pull(False) is True)
 check("the car's part keeps out of the phone", page("!window.car&&!document.body.classList.contains('car')") is True)
 
 # The map lies under the status bar, the buttons do not; full screen and back out of it
