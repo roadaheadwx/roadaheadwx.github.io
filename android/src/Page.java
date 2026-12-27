@@ -63,8 +63,8 @@ abstract class Page {
     abstract void drive();
     abstract void rest();
     /** The location for warnings without a route, on or off */
-    abstract void roam(boolean on);
-    abstract boolean allowed();
+    void roam(boolean on) { }
+    boolean allowed() { return false; }   // the look at a commute in the background follows no drive
     abstract void link(Uri to);
     abstract void place(String origin, GeolocationPermissions.Callback answer);
     /** The page's process ended. The view cannot be used any more */
