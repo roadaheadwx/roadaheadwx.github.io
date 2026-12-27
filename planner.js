@@ -30,10 +30,10 @@ const MARK = "M5 2h15l-3.5 5 3.5 5H7.5v10H5z";
 /** Saved places, and the last ones chosen in the car. Read anew each time and apart from the other settings: in the app the phone and the car each have a page of their own */
 const spots = {
   read() { try { return { places: [], went: [], ...JSON.parse(localStorage.getItem("roadahead-places")) } } catch { return { places: [], went: [] } } },
-  change(f) { const v = this.read(); f(v); try { localStorage.setItem("roadahead-places", JSON.stringify(v)) } catch { toast("There is no room to save this.") } document.dispatchEvent(new Event("spots")) },
+  change(f) { const v = this.read(); f(v); try { localStorage.setItem("roadahead-places", JSON.stringify(v)) } catch { toast("There is no room to save this."); return false } document.dispatchEvent(new Event("spots")); return true },
   named(text) { return this.read().places.filter(p => drive.named(p.name, text)) }, find(q) { return this.read().places.find(p => Math.abs(p.lon - q.lon) < 1e-4 && Math.abs(p.lat - q.lat) < 1e-4) },
-  add(name, q, folder = "") { this.change(v => { v.places = [...v.places.filter(p => p.name !== name), { id: crypto.randomUUID(), name, more: q.name === name || q.me ? q.more ?? "" : q.name, lon: q.lon, lat: q.lat, folder }].sort((a, b) => a.name.localeCompare(b.name)) }) },
-  set(id, { name, folder }) { this.change(v => { const p = v.places.find(o => o.id === id); if (p) { p.name = name; p.folder = folder; v.places.sort((a, b) => a.name.localeCompare(b.name)) } }) }, drop(id) { this.change(v => { v.places = v.places.filter(p => p.id !== id) }) },
+  add(name, q, folder = "") { this.change(v => { v.places = [...v.places.filter(p => p.name !== name), { id: crypto.randomUUID(), name, more: q.name === name || q.me ? q.more ?? "" : q.name, lon: q.lon, lat: q.lat, folder, at: Date.now() }].sort((a, b) => a.name.localeCompare(b.name)) }) },
+  set(id, { name, folder }) { this.change(v => { const p = v.places.find(o => o.id === id); if (p) { p.name = name; p.folder = folder; p.at = Date.now(); v.places.sort((a, b) => a.name.localeCompare(b.name)) } }) }, drop(id) { this.change(v => { v.places = v.places.filter(p => p.id !== id) }) },
   went(p) { this.change(v => { v.went = [p, ...v.went.filter(q => q.name !== p.name || q.more !== p.more)].slice(0, 5) }) }
 };
 /** Asks for a name and a folder and saves the place. A name that another place has is not taken from it without asking */

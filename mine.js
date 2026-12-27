@@ -11,7 +11,7 @@ const colors = () => { const c = spots.read().colors; return c && typeof c === "
 /** Folders without a color get one. all: every folder there is */
 function dye(all) { const c = colors(), lack = all.filter(f => f && !COLORS.some(q => q[1] === c[f])); if (!lack.length) return; spots.change(v => { v.colors = { ...v.colors }; for (const f of lack) { const n = h => all.filter(o => v.colors[o] === h).length; v.colors[f] = COLORS.slice(0, 8).reduce((a, b) => n(b[1]) < n(a[1]) ? b : a)[1] } }) }
 function pickColor(f) {
-  const now = colorOf(f); done?.(null); box.replaceChildren(el("h2", { id: "namingtitle", textContent: `Color of ${f}` }), el("div", { className: "swatches", role: "group", ariaLabel: "Colors" }, ...COLORS.map(([name, h]) => { const b = el("button", { type: "button", title: name, ariaLabel: name, ariaPressed: String(h === now), innerHTML: flag(h, 26), onclick() { box.close(); spots.change(v => { v.colors = { ...v.colors, [f]: h } }) } }); return b })), el("div", { className: "acts shut" }, el("button", { type: "button", className: "pill", textContent: "Cancel", onclick: () => box.close() })));
+  const now = colorOf(f); done?.(null); box.replaceChildren(el("h2", { id: "namingtitle", textContent: `Color of ${f}` }), el("div", { className: "swatches", role: "group", ariaLabel: "Colors" }, ...COLORS.map(([name, h]) => { const b = el("button", { type: "button", title: name, ariaLabel: name, ariaPressed: String(h === now), innerHTML: flag(h, 26), onclick() { box.close(); spots.change(v => { v.colors = { ...v.colors, [f]: h }; v.dyed = { ...v.dyed, [f]: Date.now() } }) } }); return b })), el("div", { className: "acts shut" }, el("button", { type: "button", className: "pill", textContent: "Cancel", onclick: () => box.close() })));
   box.setAttribute("aria-labelledby", "namingtitle"); if (!box.open) box.showModal(); box.querySelector("[aria-pressed=true]")?.focus();
 }
 const flag = (color, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${MARK}" fill="${color}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg>`;
@@ -37,7 +37,7 @@ async function editDrive(d, named) { const a = await edit({ title: "Saved drive"
 /** Another name for a folder, or none: what is in it stays saved */
 async function editFolder(f) {
   const a = await edit({ title: "Folder", name: f, remove: "Remove the folder", foldered: false }); if (!a || a.name === f) return; const to = a.gone ? "" : a.name; if (kept.unshown?.includes(f)) { kept.unshown = kept.unshown.filter(o => o !== f && o !== to); if (to) kept.unshown.push(to); keep() } if (unfolded.delete(f) && to) unfolded.add(to);
-  for (const d of await keeping.all().catch(() => [])) if (d.folder === f) await changeDrive(d.id, o => { o.folder = to }); spots.change(v => { for (const p of v.places) if (p.folder === f) p.folder = to; if (v.colors?.[f]) { v.colors = { ...v.colors }; if (to) v.colors[to] ??= v.colors[f]; delete v.colors[f] } }); again();
+  for (const d of await keeping.all().catch(() => [])) if (d.folder === f) await changeDrive(d.id, o => { o.folder = to }); spots.change(v => { for (const p of v.places) if (p.folder === f) { p.folder = to; p.at = Date.now() } if (v.colors?.[f]) { v.colors = { ...v.colors }; v.dyed = { ...v.dyed }; if (to && !v.colors[to]) { v.colors[to] = v.colors[f]; v.dyed[to] = Date.now() } delete v.colors[f]; delete v.dyed[f] } }); again();
 }
 
 // ---- The lists of the planner. Without folders they are as they were. rows: [{ q, row }]
