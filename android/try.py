@@ -78,8 +78,8 @@ check("the car's part keeps out of the phone", page("!window.car&&!document.body
 
 # The map lies under the status bar, the buttons do not; full screen and back out of it
 check("the map goes up under the status bar", page("+RoadAheadApp.room().split(',')[0]>10&&document.querySelector('#map').getBoundingClientRect().top===0") is True, str(page("RoadAheadApp.room()+' '+innerHeight")))
-page("document.querySelectorAll('#base button')[1].click(),1"); time.sleep(8); look("satellite")
-check("the title is white over satellite by day", page("getComputedStyle(document.getElementById('head')).color") == "rgb(255, 255, 255)"); page("document.querySelectorAll('#base button')[0].click(),1"); time.sleep(5)
+page("theme.change({look:'light'}),document.querySelectorAll('#base button')[1].click(),1"); time.sleep(8); look("satellite")   # whatever the time of day here
+check("the title is white over satellite by day", page("getComputedStyle(document.getElementById('head')).color") == "rgb(255, 255, 255)"); page("theme.change({look:'auto'}),document.querySelectorAll('#base button')[0].click(),1"); time.sleep(5)
 check("the buttons keep clear of it", page("document.querySelector('.maplibregl-ctrl-top-right').getBoundingClientRect().top>=+RoadAheadApp.room().split(',')[0]") is True)
 shell("settings put secure immersive_mode_confirmations confirmed")   # without Android's own hint over the first full screen
 tall = page("innerHeight"); page("ahead.bare(true)"); time.sleep(3); look("full"); check("full screen shows only the map", page("getComputedStyle(document.getElementById('panel')).display==='none'") is True and page("innerHeight") >= tall, f"{tall} {page('innerHeight')}")
