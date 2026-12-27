@@ -93,13 +93,17 @@ def drive():
     return way
 
 def roams(car):   # driving on I-84 without a route, through a made-up storm
-    page("""(()=>{window.wayWas=alerts.onWay;alerts.onWay=async r=>{r.warnFailed=false;r.warned=[{id:'KBOI.SV.W.0002',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]}})()""", car)
-    way = json.loads(page("""(async()=>{const l=(await roam.roads(follow.tileOf([-116.4,43.592]))).filter(r=>r.ref==='I-84'&&r.oneway===1).sort((a,b)=>b.line.length-a.line.length)[0],w=drive.bearing(l.line[0],l.line[1]),f=await follow.follow(l.line[0],w,9000,roam.roads,28),r=follow.route(f,28);return JSON.stringify([...Array(60)].map((_,i)=>{const s=drive.spot(r,i*70);return [s.lon,s.lat]}))})()""", car)); adb("logcat", "-c"); began = time.time(); on = False
+    page("""(()=>{window.wayWas=alerts.onWay;alerts.onWay=async r=>{r.warnFailed=false;r.warned=[{id:'KBOI.SV.W.0002',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]};
+      const t0=Date.now(),put=(...a)=>LOOKS.push([((Date.now()-t0)/1000).toFixed(1),...a].join(' ')),far=q=>q.map(v=>v.toFixed(4)).join(),F=follow.follow,G=navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);window.LOOKS=[];let p;Object.defineProperty(window,'roadAheadPlace',{configurable:true,get:()=>p,set:f=>{p=(...a)=>{put('place',a.slice(0,5).join());f(...a)}}});
+      navigator.geolocation.getCurrentPosition=(ok,no,o)=>G(q=>{put('asked',far([q.coords.longitude,q.coords.latitude]),q.coords.speed);ok(q)},e=>{put('asked, none',e.code);no?.(e)},o);
+      follow.follow=async(at,w,...r)=>{put('road?',far(at),Math.round(w));try{const g=await F(at,w,...r);put('road:',g?g.ref+' '+Math.round(follow.route(g,20).length):'none');return g}catch(e){put('road failed',e.message);throw e}}})()""", car)
+    way = json.loads(page("""(async()=>{const l=(await roam.roads(follow.tileOf([-116.4,43.592]))).filter(r=>r.ref==='I-84'&&r.oneway===1).sort((a,b)=>b.line.length-a.line.length)[0],w=drive.bearing(l.line[0],l.line[1]),f=await follow.follow(l.line[0],w,9000,roam.roads,28),r=follow.route(f,28);return JSON.stringify([...Array(100)].map((_,i)=>{const s=drive.spot(r,i*70);return [s.lon,s.lat]}))})()""", car)); adb("logcat", "-c"); began = time.time(); on = False
     for i, (lon, lat) in enumerate(way):
         at(lon, lat, 54); time.sleep(1)
         if not on and i % 3 == 2: on = page("!!roam.on", car) is True
         if on and page("roam.on?.ref", car) == "I-84": break
     check("driving without a route is noticed", on, f"{time.time() - began:.0f} s " + str(page("JSON.stringify([RoadAheadApp.placed(),RoadAheadApp.roams(),document.hidden,ahead.kept.roam])", car)))
+    print("     what the page was given:", page("LOOKS.join(' | ')", car)[:3500])
     print("     road:", page("JSON.stringify([roam.on?.ref,roam.on?.r?.length,roam.on?.speed])", car)); check("the road is known", page("roam.on?.ref", car) == "I-84")
     check("a notification says that warnings are on", "Weather warnings are on" in shell("dumpsys notification --noredact"))
     return way[i:]
