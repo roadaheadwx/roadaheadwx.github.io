@@ -31,9 +31,9 @@ const same = (a, b) => { const l = a.split(";"); return !!a && b.split(";").some
 async function follow(from, way, far, load, speed = 0) {
   const held = new Map(), have = async p => { const t = tileOf(p); if (!held.has(t)) held.set(t, await load(t)) }, all = () => [...held.values()].flat(), near = async (p, w) => { await have(p); await have(go(p, w, 400)) };
   await near(from, way); const first = choices(all(), from, way, 50, 45, new Set()).map(c => ({ ...c, cost: c.off + c.turn + c.road.rank * (speed > 22 ? 15 : 4) })).sort((a, b) => a.cost - b.cost)[0]; if (!first) return null;
-  const shape = [first.line[0]], used = new Set(), ref = first.road.ref; let now = first, m = 0, known = ref;
+  const shape = [first.line[0]], used = new Set(); let ref = first.road.ref, plain = !ref; let now = first, m = 0, known = ref;
   for (let n = 0; n < 600; n++) {
-    used.add(now.road.id); if (now.road.ref) known = now.road.ref;
+    used.add(now.road.id); if (now.road.ref) known = now.road.ref; if (plain && n) { plain = m < 5000 && now.road.rank === first.road.rank && now.turn < 25; if (plain && now.road.ref) { ref = now.road.ref; plain = false } }   // a piece without its number: that of the next one, straight on
     for (const q of now.line) { const was = shape.at(-1), d = D.meters(was, q); if (d < 1) continue; if (m + d >= far) { const f = (far - m) / d; shape.push([was[0] + f * (q[0] - was[0]), was[1] + f * (q[1] - was[1])]); return { shape, ref, clear: true } } m += d; shape.push(q) }
     const loop = shape.findIndex((q, i) => i < shape.length - 1 && D.meters(q, shape.at(-1)) < 250 && D.meters(q, shape.at(-1)) < (m - upto(shape, i)) / 6); if (loop > 0) return { shape: shape.slice(0, loop + 1), ref, clear: false };   // round in a circle: that is no road ahead
     let i = shape.length - 1, back = 0; while (i > 0 && back < 80) { back += D.meters(shape[i], shape[i - 1]); i-- } const end = shape.at(-1), w = shape.length > 1 ? D.bearing(shape[i], end) : way; await near(end, w);

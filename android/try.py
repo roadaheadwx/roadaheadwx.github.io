@@ -94,7 +94,7 @@ def drive():
 
 def roams(car):   # driving on I-84 without a route, through a made-up storm
     page("""(()=>{window.wayWas=alerts.onWay;alerts.onWay=async r=>{r.warnFailed=false;r.warned=[{id:'KBOI.SV.W.0002',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]}})()""", car)
-    way = json.loads(page("""(async()=>{const l=(await roam.roads(follow.tileOf([-116.25,43.585]))).filter(r=>r.ref==='I-84'&&r.oneway===1).sort((a,b)=>b.line.length-a.line.length)[0],w=drive.bearing(l.line[0],l.line[1]),f=await follow.follow(l.line[0],w,9000,roam.roads,28),r=follow.route(f,28);return JSON.stringify([...Array(60)].map((_,i)=>{const s=drive.spot(r,i*70);return [s.lon,s.lat]}))})()""", car)); adb("logcat", "-c"); began = time.time(); on = False
+    way = json.loads(page("""(async()=>{const l=(await roam.roads(follow.tileOf([-116.4,43.592]))).filter(r=>r.ref==='I-84'&&r.oneway===1).sort((a,b)=>b.line.length-a.line.length)[0],w=drive.bearing(l.line[0],l.line[1]),f=await follow.follow(l.line[0],w,9000,roam.roads,28),r=follow.route(f,28);return JSON.stringify([...Array(60)].map((_,i)=>{const s=drive.spot(r,i*70);return [s.lon,s.lat]}))})()""", car)); adb("logcat", "-c"); began = time.time(); on = False
     for i, (lon, lat) in enumerate(way):
         at(lon, lat, 54); time.sleep(1)
         if not on and i % 3 == 2: on = page("!!roam.on", car) is True
