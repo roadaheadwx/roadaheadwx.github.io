@@ -33,7 +33,7 @@ function say(t) { note = t; const p = box.querySelector(".note"); if (p) p.textC
 async function copy(what, name) { try { await navigator.clipboard.writeText(what); say(`${name} copied.`) } catch { box.querySelector("input")?.select(); say("Copying is blocked here. Select the code and copy it.") } }
 const routes = n => n === 1 ? "1 drive" : `${n} drives`;
 function draw(offered = "") {
-  const code = syncer.code(), end = [el("p", { className: "note", role: "status", textContent: note }), button("Close", () => box.close())], head = el("h2", { id: "synctitle", textContent: "Sync your drives" });
+  const code = syncer.code(), end = [el("p", { className: "note", role: "status", textContent: note }), el("div", { className: "shut" }, button("Close", () => box.close()))], head = el("h2", { id: "synctitle", textContent: "Sync your drives" });
   if (code && !offered) {
     const erase = button("Delete the synced copy", () => { if (erase.textContent !== "Really delete?") { erase.textContent = "Really delete?"; return } during(async () => { await syncer.erase(); note = "Deleted. Your drives are still on this device."; draw() }) });
     box.replaceChildren(head, el("p", { className: "syncsay", textContent: text() }), el("label", {}, "Your sync code", el("input", { value: code, readOnly: true, onfocus: e => e.target.select() })), el("div", { className: "acts" }, button("Copy code", () => copy(syncer.code(), "Code")), button("Copy link", () => copy(`https://roadaheadwx.github.io/#sync=${syncer.code()}`, "Link"))),
