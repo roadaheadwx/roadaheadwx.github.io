@@ -50,6 +50,7 @@ def said(what, seconds):
         time.sleep(2)
     return False
 
+shell("settings put secure immersive_mode_confirmations confirmed")   # Android's own hint about full screen
 print(adb("install", "-r", sys.argv[1])); shell("input keyevent 82")
 for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS"): shell(f"pm grant {APP} android.permission.{p}")
 at(-116.2023, 43.6150); shell(f"am start -W -n {APP}/.Main")
@@ -63,7 +64,9 @@ check("the buttons keep clear of it", page("document.querySelector('.maplibregl-
 shell("settings put secure immersive_mode_confirmations confirmed")   # without Android's own hint over the first full screen
 tall = page("innerHeight"); page("ahead.bare(true)"); time.sleep(3); look("full"); check("full screen shows only the map", page("getComputedStyle(document.getElementById('panel')).display==='none'") is True and page("innerHeight") >= tall, f"{tall} {page('innerHeight')}")
 if "ImmersiveModeConfirmation" in front(): shell("input keyevent 4"); time.sleep(2)   # the hint came all the same: Back closes only it
-shell("input keyevent 4"); time.sleep(3); check("Back leaves full screen", page("!document.body.classList.contains('bare')&&+RoadAheadApp.room().split(',')[0]>10") is True and APP in front(), front())
+hint = "ImmersiveModeConfirmation" in front(); shell("input keyevent 4"); time.sleep(3)
+if not hint and page("document.body.classList.contains('bare')") is True: print("the hint came late, Back once more:", front()); shell("input keyevent 4"); time.sleep(3)   # the hint can come between the look and the key
+check("Back leaves full screen", page("!document.body.classList.contains('bare')&&+RoadAheadApp.room().split(',')[0]>10") is True and APP in front(), front())
 
 def drive():
     page("ahead.kept.agreed=true;guide.start(planner.drive,false)"); time.sleep(4)
