@@ -25,7 +25,7 @@ function fix(f) {
   s.speed = f.speed ?? (sec > 0 ? m / sec : s.speed ?? 0); if (s.speed > 2) s.moved = now; else if (now - s.moved > STILL) { stop(); return }
   if (f.way !== null) s.way = f.way; else if (m > 40) s.way = D.bearing([was.lon, was.lat], [f.lon, f.lat]); if (!was || m > 40 || f.way !== null) s.last = f; if (s.way === undefined) return;
   const at = s.r && on(f); if (s.r && !at) { if (++s.away > 2) { s.r = null; s.checked = 0 } } else s.away = 0;
-  if (at) tell(at.d); if (!s.busy && navigator.onLine && now - s.tried > 15000 && (!s.r || now - s.checked > LOOK || s.r.length - at?.d < s.speed * 300 && now - s.checked > 3e4)) renew(f);
+  if (at) tell(at.d); if (!s.busy && navigator.onLine && now - s.tried > 15000 && (!s.r || now - s.checked > (s.ref === null ? 3e4 : LOOK) || s.r.length - at?.d < s.speed * 300 && now - s.checked > 3e4)) renew(f);
 }
 /** Where on the road ahead one is, or null when one has left it */
 function on(f) { const h = D.closest(s.r, f.lon, f.lat); if (h.m > (s.ref === null ? 1500 : 120)) return null; return s.speed > 4 && D.turned(D.spot(s.r, h.d).way, s.way) > (s.ref === null ? 40 : 75) ? null : h }

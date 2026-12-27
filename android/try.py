@@ -98,7 +98,7 @@ def roams(car):   # driving on I-84 without a route, through a made-up storm
     for i, (lon, lat) in enumerate(way):
         at(lon, lat, 54); time.sleep(1)
         if not on and i % 3 == 2: on = page("!!roam.on", car) is True
-        if on and page("!!roam.on?.r", car) is True: break
+        if on and page("roam.on?.ref", car) == "I-84": break
     check("driving without a route is noticed", on, f"{time.time() - began:.0f} s " + str(page("JSON.stringify([RoadAheadApp.placed(),RoadAheadApp.roams(),document.hidden,ahead.kept.roam])", car)))
     print("     road:", page("JSON.stringify([roam.on?.ref,roam.on?.r?.length,roam.on?.speed])", car)); check("the road is known", page("roam.on?.ref", car) == "I-84")
     check("a notification says that warnings are on", "Weather warnings are on" in shell("dumpsys notification --noredact"))
