@@ -109,6 +109,6 @@ createDriveSync.places = {
       const p = by.get(id); if (!p) break; if (o.id === id || o.name !== p.name || Math.abs(o.lat - p.lat) > .0015 || Math.abs(o.lon - p.lon) > .002) continue;
       const [stay, go] = o.id < id ? [o, p] : [p, o]; by.delete(go.id); if (!stay.folder && go.folder) by.set(stay.id, { ...stay, folder: go.folder }); one = true;
     }
-    v.places = [...by.values()].sort((a, b) => a.name.localeCompare(b.name)); v.colors = colors; v.dyed = dyed; return one;
+    v.places = [...by.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)); v.colors = colors; v.dyed = dyed; return one;
   }
 };
