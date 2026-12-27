@@ -42,6 +42,11 @@ async function follow(from, way, far, load, speed = 0) {
   }
   return { shape, ref, clear: false };
 }
+/** The heading at a place f, or null: phones give 0 at times when they do not know it. was: the place before; how one came from there decides where the two do not agree */
+function heading(f, was) {
+  const m = was ? D.meters([was.lon, was.lat], [f.lon, f.lat]) : 0, sec = was ? (f.t - was.t) / 1000 : 0, came = m > 40 && sec > 0 && sec < 30 && m / sec < 80 ? D.bearing([was.lon, was.lat], [f.lon, f.lat]) : null;
+  return came === null ? f.way || null : f.way === null || D.turned(f.way, came) > 60 ? came : f.way;
+}
 /** As a route for the other parts: at an even speed, in meters a second */
 function route({ shape }, speed) { const cum = [0]; for (let i = 1; i < shape.length; i++) cum.push(cum[i - 1] + D.meters(shape[i - 1], shape[i])); const length = cum.at(-1); return { shape, cum, sec: cum.map(d => d / speed), length, time: length / speed, ends: [length], turns: [], title: "" } }
 /** "I-84" as it is on the sign, and as it is said */
@@ -56,5 +61,5 @@ function due(r, { d, speed, now, way }, { off, said, ref }) {
   const items = (r.warned ?? []).filter(w => w.level >= 2 && !off(sort(w.title))).flatMap(w => { const at = w.at.filter(a => a >= d - half(w)); if (!at.length) return []; const a = Math.max(d, Math.min(...at) - half(w)), then = now + eta(a) * 6e4; return w.from !== null && then < w.from || w.until !== null && then > w.until ? [] : [{ id: w.id ?? w.title, title: w.title, words: w.title, a: Math.min(...at) <= d + half(w) ? d : a, b: Math.max(...at) + half(w), inside: true }] });
   return root.nav.ahead(items, d, eta, said).map(({ item, when }) => { const inside = when === "where you are now", where = inside ? when : ref ? `ahead on ${spoken(ref)}` : ref === null ? `near you, to the ${side(way)}` : "ahead on this road", min = Math.round(eta(item.a)); return { id: item.id, title: item.title, when: inside ? "Where you are now" : `${ref ? `Ahead on ${sign(ref)}` : ref === null ? `Near you, to the ${side(way)}` : "Ahead on this road"}, ${when}`, text: `${item.title} ${where}${inside || ref === null ? "" : min >= 3 ? `, in about ${min} minutes` : `, in ${root.nav.spoken(item.a - d)}`}.` } });
 }
-root.follow = { sort, due, Z, tileOf, read, follow, route, go, sign, said: spoken };
+root.follow = { sort, due, heading, Z, tileOf, read, follow, route, go, sign, said: spoken };
 })(globalThis);
