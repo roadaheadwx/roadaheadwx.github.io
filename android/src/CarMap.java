@@ -57,9 +57,10 @@ final class CarMap extends Page implements SurfaceCallback {
         });
     }
 
-    /** With the app's own colors, as on the phone: the page is dark in them */
+    /** With the app's own colors, as on the phone. The page itself is light or dark as the car is, or as chosen: theme.js */
     private void begin() { open(new android.view.ContextThemeWrapper(car, R.style.App), "#car"); }
     @Override boolean car() { return true; }
+    @Override boolean night() { return car.isDarkMode(); }
     boolean allowed() { return car.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
     // ---- The map: the page is on a display of its own, whose picture goes onto the car's screen

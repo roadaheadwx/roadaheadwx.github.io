@@ -73,6 +73,8 @@ abstract class Page {
     void full(boolean on) { }
     /** Dark symbols in the status bar, for a light map under them */
     void light(boolean on) { }
+    /** Whether the car shows its night colors; on the phone the page does not ask */
+    boolean night() { return true; }
     /** How far the page's buttons have to stay from the edges: above, left, right */
     volatile int[] room = {0, 0, 0};
     /** The look at the commutes is over */
@@ -184,6 +186,7 @@ abstract class Page {
         @JavascriptInterface public void checked() { later(Page.this::checked); }
         @JavascriptInterface public void full(boolean on) { later(() -> Page.this.full(on)); }
         @JavascriptInterface public void light(boolean on) { later(() -> Page.this.light(on)); }
+        @JavascriptInterface public boolean night() { return Page.this.night(); }
         @JavascriptInterface public String room() { return room[0] + "," + room[1] + "," + room[2]; }
         @JavascriptInterface public String areas() { return areas.state(); }
         @JavascriptInterface public void takeArea(String id, String what) { areas.take(id, what); }

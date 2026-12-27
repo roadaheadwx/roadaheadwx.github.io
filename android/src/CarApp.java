@@ -2,6 +2,7 @@ package io.github.roadaheadwx.roadahead;
 
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import androidx.annotation.NonNull;
 import androidx.car.app.CarAppService;
 import androidx.car.app.Screen;
@@ -26,6 +27,8 @@ public class CarApp extends CarAppService {
             map = new CarMap(getCarContext());
             return new CarScreens.Home(getCarContext(), map);
         }
+        /** Day or night in the car */
+        @Override public void onCarConfigurationChanged(@NonNull Configuration now) { if (map != null) map.run("window.theme?.update()"); }
         @Override public void onDestroy(@NonNull LifecycleOwner none) { if (map != null) map.end(); }
     }
 }

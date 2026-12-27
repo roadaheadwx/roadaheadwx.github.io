@@ -124,6 +124,8 @@ else:
     check("the drive goes on in the car", until("!!guide.on", 30, car=True) and page("!guide.on") is True, adb("logcat", "-d", "-s", "CarTrial:*", "chromium:*", "RoadAhead:*")[-3000:])
     for lon, lat in way[-4:]: at(lon, lat); time.sleep(1.5)
     time.sleep(3); look("car-driving"); check("the car shows the directions", said(r"Going: .+ in .+rest \d+ s", 20), log("CarTrial")[-400:])
+    check("the map goes with the car's day and night", page("theme.read().car==='car'&&theme.dark.matches===RoadAheadApp.night()", True) is True, str(page("[theme.dark.matches,RoadAheadApp.night()].join()", True)))
+    page("theme.change({car:'light'})"); check("the phone's choice for the car's screen reaches it", until("!theme.dark.matches", 15, car=True)); look("car light"); page("theme.change({car:'car'})"); time.sleep(4)
     print("sizes:", page("JSON.stringify([innerWidth,innerHeight,car.pad,document.getElementById('credit').getBoundingClientRect(),getComputedStyle(document.getElementById('credit')).cssText.slice(0,80),matchMedia('(prefers-color-scheme:dark)').matches,ahead.map.queryRenderedFeatures({layers:['ways']}).length])", True))
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("!!guide.on", True) is True)
     page("car.end()", True); time.sleep(3); check("End goes back to the list", said(r"Home: ", 10))
