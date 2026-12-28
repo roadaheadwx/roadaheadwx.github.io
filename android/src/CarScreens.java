@@ -51,7 +51,7 @@ final class CarScreens {
         /** Directions are on, begun here or handed over by the phone */
         void begun() { if (!over && !(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
         @Override public void heard(String what, String json) {
-            if (over && (what.equals("closed") || what.equals("ended"))) { Going under = going(); home(); if (under != null) under.heard(what, json); return; }
+            if (over && (what.equals("closed") || what.equals("offer") || what.equals("ended"))) { Going under = going(); home(); if (under != null) under.heard(what, json); return; }
             if (what.equals("step")) begun();
             if (what.equals("say")) toast(json);
             if (what.equals("grave")) grave(json);   // also without a route
@@ -256,7 +256,7 @@ final class CarScreens {
 
     static final class Going extends Base {
         private JSONObject step;
-        private boolean asked;
+        private String offer;   // the last way around that was found
         Going(CarContext c, CarMap map) { super(c, map); setMarker("going"); read(map.step); }
         @Override public void onStart(@NonNull LifecycleOwner me) { if (map.step != null) read(map.step); }   // back from another screen
         private void read(String json) { try { step = json == null ? null : new JSONObject(json); } catch (JSONException none) { step = null; } }
@@ -266,20 +266,45 @@ final class CarScreens {
                 case "ended": getScreenManager().popToRoot(); break;
                 case "say": toast(json); break;
                 case "closed": closed(json); break;
+                case "offer": offer(json); break;
                 case "grave": grave(json); break;
                 default:
             }
         }
         /** A closed road ahead: what to do is asked on the screen, and stays in the strip above */
         private void closed(String text) {
-            asked = true;
             if (getCarContext().getCarAppApiLevel() >= 5) {
                 getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(1, CarText.create("Road closed ahead"), 20000).setSubtitle(CarText.create(text)).setIcon(icon(R.drawable.closed))
                     .addAction(new Action.Builder().setTitle("Way around").setOnClickListener(() -> map.run("window.car?.around()")).build())
-                    .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> { asked = false; map.run("window.car?.keep()"); invalidate(); }).build()).build());
+                    .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> map.run("window.car?.keep()")).build()).build());
             } else toast("Road closed ahead: " + text);
             invalidate();
         }
+        /** Another way around something serious: how much longer it takes and what it avoids. It stays in the strip until it is answered or passed */
+        private void offer(String json) {
+            try {
+                JSONObject o = new JSONObject(json); offer = json;
+                if (getCarContext().getCarAppApiLevel() >= 5) {
+                    getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(2, CarText.create(o.optString("title")), 30000).setSubtitle(CarText.create(o.optString("text"))).setIcon(icon(R.drawable.turn_right))
+                        .addAction(new Action.Builder().setTitle("Take it").setOnClickListener(() -> map.run("window.car?.accept()")).build())
+                        .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> map.run("window.car?.refuse()")).build()).build());
+                } else toast(o.optString("title") + ". " + o.optString("text"));
+            } catch (JSONException none) { offer = null; }
+            invalidate();
+        }
+        /** The button for it, by what the page says is possible now; null if nothing is */
+        private Action way() {
+            String now = step == null ? "" : step.optString("way");
+            switch (now) {
+                case "closed": return button("Way around", () -> map.run("window.car?.around()"));
+                case "seek": return button("Way around", () -> map.run("window.car?.seek()"));
+                case "offer": return getCarContext().getCarAppApiLevel() >= 5 && offer != null ? button("Way around", () -> offer(offer)) : button("Take it", () -> map.run("window.car?.accept()"));
+                case "again": return button("Way around", () -> map.run("window.car?.again()"));
+                case "back": return button("Original", () -> map.run("window.car?.original()"));
+                default: return null;
+            }
+        }
+        private static Action button(String name, Runnable what) { return new Action.Builder().setTitle(name).setOnClickListener(what::run).build(); }
         private static Distance far(double m, boolean km) {
             if (km) return m < 950 ? Distance.create(Math.round(m / 10) * 10, Distance.UNIT_METERS) : Distance.create(m / 1000, m < 9950 ? Distance.UNIT_KILOMETERS_P1 : Distance.UNIT_KILOMETERS);
             double feet = m * 3.28084;
@@ -317,9 +342,10 @@ final class CarScreens {
             boolean voice = step == null || step.optBoolean("voice", true);
             String look = step == null ? "tilt" : step.optString("look", "tilt");   // how the map lies
             ActionStrip.Builder top = new ActionStrip.Builder();
-            if (asked && step != null && step.optBoolean("closed")) top.addAction(new Action.Builder().setTitle("Way around").setOnClickListener(() -> map.run("window.car?.around()")).build());
+            Action way = way();
             top.addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> getScreenManager().push(new Find(getCarContext(), map))).build());
             top.addAction(new Action.Builder().setIcon(icon(voice ? R.drawable.voice : R.drawable.mute)).setOnClickListener(() -> map.run("window.car?.voice()")).build());
+            if (way != null) top.addAction(way);   // after the others, which stay where they are
             top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
                 .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build())
