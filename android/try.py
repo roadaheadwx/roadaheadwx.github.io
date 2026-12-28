@@ -141,6 +141,7 @@ if sys.argv[3] == "offline":
     for lon, lat in left[:5]: at(lon, lat, 54); time.sleep(2)
     check("the location comes with another app in front", page("roam.on?.heard>0") is True); check("the storm is in the notifications, once", shell("dumpsys notification --noredact").count("android.title=String (Severe Thunderstorm Warning)") == 1, str(page("JSON.stringify(guide.recall())")))
     shell("cmd statusbar expand-notifications"); time.sleep(3); look("roaming-note"); shell("cmd statusbar collapse"); shell(f"am start -W -n {APP}/.Main"); time.sleep(2)
+    check("on the phone the storm waits for an answer", page("storms.open&&!!document.querySelector('#storm button')") is True); page("document.querySelector('#storm button').click(),1"); time.sleep(2); check("OK answers it, and its area stays", page("!storms.open&&!document.querySelector('#storm')&&storms.boxes.length===1") is True)
     page("alerts.onWay=wayWas;roam.quit()"); ended(); at(-116.2023, 43.6150, 0)
     # Idaho is downloaded, then the connection goes
     page("RoadAheadApp.cellAreas(true);regions.open()"); check("the list of regions is there", until("document.querySelectorAll('#areas li').length>3", 40), str(page("document.querySelectorAll('#areas li').length"))); look("regions")
@@ -219,8 +220,8 @@ else:
     page("planner.warnings(planner.drive.routes[0]),guide.watch()", True); time.sleep(2); at(-116.2023, 43.6150); time.sleep(2); at(-116.2024, 43.6151); check("the map zooms out to the storm at once", until("storms.open&&ahead.map.getZoom()<11&&!ahead.map.isMoving()", 9, car=True), str(page("[storms.open,ahead.map.getZoom()].join()", True))); time.sleep(3); look("car-storm"); check("and the picture on the car's screen shows it", (out / f"{n:02d}-car-storm.png").read_bytes() != offered)
     storm = adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning"); page("guide.watch()", True); time.sleep(3); at(-116.2023, 43.6150); time.sleep(4)
     check("a severe storm is shown large, once", storm == 1 and adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe") == 1, str(storm) + adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:])
-    check("its area and the car are in view until it is answered", page("storms.open&&storms.boxes.length===1&&guide.on.free&&ahead.map.getZoom()<11&&!!ahead.map.getLayer('storms')", True) is True, str(page("[storms.open,storms.boxes.length,guide.on.free,ahead.map.getZoom()].join()", True)))
-    press("strip --es k 0"); check("OK goes back to the directions, and the area stays", until("!storms.open&&!guide.on.free&&storms.boxes.length===1", 10, car=True)); page("stormTest()", True)
+    check("its area and the car are in view until it is answered", page("storms.open&&storms.boxes.length===2&&guide.on.free&&ahead.map.getZoom()<11&&!!ahead.map.getLayer('storms')", True) is True, str(page("[storms.open,storms.boxes.length,guide.on.free,ahead.map.getZoom()].join()", True)))
+    press("strip --es k 0"); check("OK goes back to the directions, and the area stays", until("!storms.open&&!guide.on.free&&storms.boxes.length===2", 10, car=True)); page("stormTest()", True)
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); time.sleep(8); look("back-on-phone")
     check("leaving the car gives the drive back to the phone", until("!!guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
     page("guide.stop(true)"); time.sleep(2); ended()
