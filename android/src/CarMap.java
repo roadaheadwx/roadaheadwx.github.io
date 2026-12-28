@@ -39,6 +39,7 @@ final class CarMap extends Page implements SurfaceCallback {
         if (top instanceof Ear) ((Ear) top).heard(what, json);
     }
     String step;   // the last directions, or null when none are on
+    String storm;   // a storm that waits for an answer, or null
     private final Handler main = new Handler(Looper.getMainLooper());
     private VirtualDisplay display;
     private Presentation stage;
@@ -128,6 +129,8 @@ final class CarMap extends Page implements SurfaceCallback {
     @Override void told(String what, String json) {
         if (what.equals("ready")) { tellRoom(); if (Main.phone != null) Main.phone.run(Main.phone.driving() ? "window.guide?.hand()" : "window.roam?.stop()"); }   // a drive that began on the phone goes on here
         if (what.equals("ended")) step = null;
+        if (what.equals("storm")) storm = json;
+        if (what.equals("calm") || what.equals("ready")) storm = null;
         if (what.equals("handed")) { finish(); return; }
         hear(what, json);
     }

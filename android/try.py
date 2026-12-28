@@ -194,7 +194,7 @@ else:
     adb("logcat", "-c"); press("strip --es k 1"); check("and from there back to the list", said(r"Home: ", 10), log("CarTrial")[-400:]); page("planner.spots.drop('t1'),1", True)
 
     # Without a route the car shows a storm too, over the list
-    roams(True); time.sleep(4); look("car-roaming"); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); page("alerts.onWay=wayWas,1", True)
+    roams(True); time.sleep(4); look("car-roaming"); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); check("on the map, until it is answered", said(r"Look: ", 10) and page("storms.open", True) is True); press("strip --es k 0"); check("OK answers it", until("!storms.open", 10, car=True)); page("alerts.onWay=wayWas,1", True)
 
     # What is close by, from the search
     at(-116.2023, 43.6150); adb("logcat", "-c"); press("find --es text ''"); page("car.search(''),1", True); check("gas, food, groceries and hotels come first in the search", said(r"Find: +\| Gas \| Food \| Groceries \| Hotels", 15), log("CarTrial")[-400:])
@@ -214,10 +214,12 @@ else:
     page("RoadAheadApp.told('closed','US 95 at the test')", True); time.sleep(5); check("a closed road ahead is asked about", said(r"Going: ", 10) and page("!!guide.on", True) is True and APP not in adb("logcat", "-d", "-b", "crash"))
     page("RoadAheadApp.told('offer',JSON.stringify({title:'Way around: 12 min longer',text:'Avoids chain controls on US 95.'}))", True); time.sleep(5); look("car-offer"); check("a way around is offered", said(r"Going: ", 10) and page("!!guide.on", True) is True and APP not in adb("logcat", "-d", "-b", "crash"))
     # A warning of a severe storm that comes while one is in it: large on the car's screen, once
-    adb("logcat", "-c"); page("""(()=>{const was=alerts.onWay;alerts.onWay=async(r,ask,span)=>{r.warned=[{id:'KBOI.SV.W.0001',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]};window.stormTest=()=>{alerts.onWay=was}})()""", True)
+    adb("logcat", "-c"); page("""(()=>{const was=alerts.onWay;alerts.onWay=async(r,ask,span)=>{r.warned=[{id:'KBOI.SV.W.0001',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000,all:[[[[-116.4,43.4],[-116,43.4],[-116,43.8],[-116.4,43.8],[-116.4,43.4]]]],box:[-116.4,43.4,-116,43.8]}]};window.stormTest=()=>{alerts.onWay=was}})()""", True)
     page("planner.warnings(planner.drive.routes[0]),guide.watch()", True); time.sleep(2); at(-116.2023, 43.6150); time.sleep(2); at(-116.2024, 43.6151); time.sleep(5); look("car-storm")
     storm = adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning"); page("guide.watch()", True); time.sleep(3); at(-116.2023, 43.6150); time.sleep(4)
-    check("a severe storm is shown large, once", storm == 1 and adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe") == 1, str(storm) + adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); page("stormTest()", True)
+    check("a severe storm is shown large, once", storm == 1 and adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe") == 1, str(storm) + adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:])
+    check("its area and the car are in view until it is answered", page("storms.open&&storms.boxes.length===1&&guide.on.free&&ahead.map.getZoom()<11&&!!ahead.map.getLayer('storms')", True) is True, str(page("[storms.open,storms.boxes.length,guide.on.free,ahead.map.getZoom()].join()", True)))
+    press("strip --es k 0"); check("OK goes back to the directions, and the area stays", until("!storms.open&&!guide.on.free&&storms.boxes.length===1", 10, car=True)); page("stormTest()", True)
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press leave"); time.sleep(8); look("back-on-phone")
     check("leaving the car gives the drive back to the phone", until("!!guide.on", 20), str(page("document.querySelector('#guide')?.innerText?.slice(0,100)")))
     page("guide.stop(true)"); time.sleep(2); ended()

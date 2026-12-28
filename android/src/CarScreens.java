@@ -52,9 +52,41 @@ final class CarScreens {
         void begun() { if (!over && !(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
         @Override public void heard(String what, String json) {
             if (over && (what.equals("closed") || what.equals("offer") || what.equals("ended"))) { Going under = going(); home(); if (under != null) under.heard(what, json); return; }
+            if (what.equals("storm")) storm();
+            if (what.equals("calm")) calm();
             if (what.equals("step")) begun();
             if (what.equals("say")) toast(json);
             if (what.equals("grave")) grave(json);   // also without a route
+        }
+        /** A storm: the map shows its area and the car until it is answered. The buttons are in the strip above, as the car may take the message away by itself */
+        void storm() {
+            if (!(this instanceof Going || this instanceof Look)) {
+                Going under = going();
+                if (under != null) { home(); under.storm(); return; }
+                Look all = new Look(getCarContext(), map);
+                getScreenManager().popToRoot(); getScreenManager().push(all); all.storm(); return;
+            }
+            JSONObject o = now();
+            if (o == null) return;
+            if (getCarContext().getCarAppApiLevel() >= 5) {
+                Alert.Builder a = new Alert.Builder(4, CarText.create(o.optString("title")), 600000).setSubtitle(CarText.create(o.optString("text"))).setIcon(icon(R.drawable.danger));
+                for (Action b : answers(o)) a.addAction(b);
+                getCarContext().getCarService(AppManager.class).showAlert(a.build());
+                android.util.Log.i("RoadAhead", "alert " + o.optString("title"));
+            } else toast(o.optString("title") + ": " + o.optString("text"));
+            invalidate();
+        }
+        void calm() { if (getCarContext().getCarAppApiLevel() >= 5) getCarContext().getCarService(AppManager.class).dismissAlert(4); invalidate(); }
+        JSONObject now() { try { return map.storm == null ? null : new JSONObject(map.storm); } catch (JSONException none) { return null; } }
+        private Action[] answers(JSONObject o) { return o.optBoolean("way") ? new Action[] { answer("Way around", "around"), answer("Keep going", "keep") } : new Action[] { answer("OK", "ok") }; }
+        private Action answer(String name, String what) { return new Action.Builder().setTitle(name).setOnClickListener(() -> { map.storm = null; map.run("window.car?.storm('" + what + "')"); invalidate(); }).build(); }
+        /** The strip while a storm waits, or null */
+        ActionStrip waiting() {
+            JSONObject o = now();
+            if (o == null) return null;
+            ActionStrip.Builder b = new ActionStrip.Builder();
+            for (Action a : answers(o)) b.addAction(a);
+            return b.build();
         }
         /** A warning of a tornado, a severe storm or a flash flood: large, over what is there */
         void grave(String json) {
@@ -135,7 +167,8 @@ final class CarScreens {
         @Override public void onStop(@NonNull LifecycleOwner me) { map.run("window.car?.map(false)"); }
         @Override public void heard(String what, String json) { super.heard(what, json); if (what.equals("ready")) map.run("window.car?.map(true)"); if (what.equals("view")) { look = json; invalidate(); } }
         @NonNull @Override public Template onGetTemplate() {
-            return new NavigationTemplate.Builder().setActionStrip(new ActionStrip.Builder()
+            ActionStrip storm = waiting();
+            return new NavigationTemplate.Builder().setActionStrip(storm != null ? storm : new ActionStrip.Builder()
                     .addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> { getScreenManager().popToRoot(); getScreenManager().push(new Find(getCarContext(), map)); }).build())
                     .addAction(new Action.Builder().setTitle("Saved").setOnClickListener(() -> getScreenManager().popToRoot()).build()).build())
                 .setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
@@ -268,6 +301,8 @@ final class CarScreens {
                 case "closed": closed(json); break;
                 case "offer": offer(json); break;
                 case "grave": grave(json); break;
+                case "storm": storm(); break;
+                case "calm": calm(); break;
                 default:
             }
         }
@@ -285,7 +320,7 @@ final class CarScreens {
             try {
                 JSONObject o = new JSONObject(json); offer = json;
                 if (getCarContext().getCarAppApiLevel() >= 5) {
-                    getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(2, CarText.create(o.optString("title")), 30000).setSubtitle(CarText.create(o.optString("text"))).setIcon(icon(R.drawable.turn_right))
+                    getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(3, CarText.create(o.optString("title")), 30000).setSubtitle(CarText.create(o.optString("text"))).setIcon(icon(R.drawable.turn_right))
                         .addAction(new Action.Builder().setTitle("Take it").setOnClickListener(() -> map.run("window.car?.accept()")).build())
                         .addAction(new Action.Builder().setTitle("Keep going").setOnClickListener(() -> map.run("window.car?.refuse()")).build()).build());
                 } else toast(o.optString("title") + ". " + o.optString("text"));
@@ -347,7 +382,7 @@ final class CarScreens {
             top.addAction(new Action.Builder().setIcon(icon(voice ? R.drawable.voice : R.drawable.mute)).setOnClickListener(() -> map.run("window.car?.voice()")).build());
             if (way != null) top.addAction(way);   // after the others, which stay where they are
             top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
-            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
+            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(waiting() != null ? waiting() : top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
                 .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build())
                 .addAction(lying(look)).addAction(layers()).build());
             if (step == null) return t.setNavigationInfo(new RoutingInfo.Builder().setLoading(true).build()).build();

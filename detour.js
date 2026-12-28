@@ -34,7 +34,7 @@ function better(q, now, alt) {
   if (q.kind === "traffic") return more <= -300 && b <= a + 5 ? { more, gain: -more / 60 + a - b } : null; if (more > Math.max(1200, Math.min(5400, now.rest * .5))) return null;
   if (q.r && alt.list.some(o => o.r?.id === q.r.id) || beside(now.r, q, alt.r)) return null;
   if (q.kind === "chains" && alt.list.some(o => o.kind === "chains" && !o.later && o.level >= q.level)) return null;
-  if (AREAL.has(q.kind) && q.kind !== "chains") { const sum = l => l.filter(o => o.kind === q.kind && o.level >= Math.min(2, q.level)).reduce((n, o) => n + long(o), 0); if (sum(alt.list) > sum(now.list) / 2) return null }
+  if (AREAL.has(q.kind) && q.kind !== "chains") { const sum = l => l.filter(o => o.kind === q.kind && real(o) && o.level >= Math.min(2, q.level)).reduce((n, o) => n + long(o), 0); if (sum(alt.list) > sum(now.list) / 2) return null }
   return b <= a * .6 ? { more, gain: a - b - more / 60 } : null;
 }
 /** The best of the other ways: short, spared, and on large roads. Small ones cost a minute for each kilometer; one over dirt roads or lanes comes only where there is no other */

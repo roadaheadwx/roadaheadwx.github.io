@@ -43,9 +43,9 @@ async function open() {
 }
 /** The states along a route whose map is not on the phone */
 function lacks(r) { if (!can || !r?.shape?.length) return []; const s = state(), out = new Set(); for (let i = 0; i <= 40; i++) { const [lon, lat] = r.shape[Math.round((r.shape.length - 1) * i / 40)], id = ahead.stateAt(lon, lat); if (id && !s.have[id] && !s.doing[id]) out.add(id) } return [...out] }
-if (can) {   // the first thing in the menu of the layers
-  state(); const say = el("small"), b = el("button", { type: "button", id: "regions", className: "offline", onclick: () => { document.querySelector("#photo button").click(); open() } }, el("span", {}, "Offline maps", say)), tell = () => { const s = state(), n = Object.keys(s.have), going = Object.keys(s.doing).length; say.textContent = going ? "Downloading…" : n.length ? n.length > 2 ? `${n.length} states and provinces on this phone` : n.map(i => ahead.states[i] ?? i).join(", ") : "None on this phone yet" };
-  b.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.500 16.500 11M4.500 20h15"/></svg>'); document.getElementById("layers").prepend(b); new MutationObserver(tell).observe(document.getElementById("layers"), { attributes: true, attributeFilter: ["hidden"] }); tell();
+if (can) {   // in the settings
+  state(); const say = el("small"), b = el("button", { type: "button", id: "regions", className: "offline", onclick: () => { ahead.menu(false); open() } }, el("span", {}, "Offline maps", say)), tell = () => { const s = state(), n = Object.keys(s.have), going = Object.keys(s.doing).length; say.textContent = going ? "Downloading…" : n.length ? n.length > 2 ? `${n.length} states and provinces on this phone` : n.map(i => ahead.states[i] ?? i).join(", ") : "None on this phone yet" };
+  b.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.500 16.500 11M4.500 20h15"/></svg>'); document.getElementById("also").prepend(b); new MutationObserver(tell).observe(document.getElementById("settings"), { attributes: true, attributeFilter: ["hidden"] }); tell();
 }
 window.regions = { can, covers, lacks, route, open, state, get have() { return have } };
 })();

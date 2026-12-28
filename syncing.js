@@ -70,7 +70,8 @@ function linked() { const m = /^#sync=(.+)$/.exec(location.hash); if (!m) return
 /** The button is there once the service has answered */
 async function begin() {
   known = kept4(); await load().catch(() => {}); if (!kept.sync && !syncer.code()) try { const r = await fetch(SERVICE, { headers: { "X-Code": "0".repeat(64) }, cache: "no-store", signal: AbortSignal.timeout(8000) }); if (r.status !== 404) return; kept.sync = true; keep() } catch { return }
-  document.getElementById("foot").prepend(row()); window.syncing.row = () => [row()]; document.dispatchEvent(new Event("synced")); addEventListener("hashchange", linked); linked(); syncer.sync();
+  document.getElementById("foot").prepend(row()); { const say = el("small"), b = el("button", { type: "button", className: "offline", onclick: () => { ahead.menu(false); open() } }, el("span", {}, "Sync", say)), panel = document.getElementById("settings"), tell = () => { say.textContent = syncer.code() ? "On" : "Off" }; b.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4.5V9h4.5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 19.5V15h-4.5"/></svg>'); document.getElementById("also").append(b); tell(); new MutationObserver(tell).observe(panel, { attributes: true, attributeFilter: ["hidden"] }) }   // also in the settings
+  window.syncing.row = () => [row()]; document.dispatchEvent(new Event("synced")); addEventListener("hashchange", linked); linked(); syncer.sync();
 }
 window.syncing = { pack, unpack, row: () => [], now, syncer, others }; begin();
 })();

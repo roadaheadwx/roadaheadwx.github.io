@@ -23,7 +23,7 @@ function stop(on = false) { if (!s) return; clearInterval(s.timer); if (s.watch 
 function fix(f) {
   if (!s) return; const now = Date.now(); s.heard = now; if (f.acc > 100) return; const was = s.last, m = was ? D.meters([was.lon, was.lat], [f.lon, f.lat]) : 0, sec = was ? (f.t - was.t) / 1000 : 0;
   s.speed = f.speed ?? (sec > 0 ? m / sec : s.speed ?? 0); if (s.speed > 2) s.moved = now; else if (now - s.moved > STILL) { stop(); return }
-  s.way = F.heading(f, was) ?? s.way; if (!was || m > 40 || f.way !== null) s.last = f; if (s.way === undefined) return;
+  s.way = F.heading(f, was) ?? s.way; if (!was || m > 40 || f.way !== null) s.last = f; if (s.last) window.storms?.moved({ ...s.last, way: s.way }); if (s.way === undefined) return;
   const at = s.r && on(f); if (s.r && !at) { if (s.ref === null || ++s.away > 2) { if (s.ref === null) s.tried = 0; s.r = null; s.checked = 0 } } else s.away = 0;
   if (at) tell(at.d); if (!s.busy && navigator.onLine && now - s.tried > 15000 && (!s.r || now - s.checked > (s.ref === null ? 3e4 : LOOK) || s.r.length - at?.d < s.speed * 300 && now - s.checked > 3e4)) renew(f);
 }
@@ -38,7 +38,7 @@ async function renew(f) {
   } finally { mine.busy = false }
 }
 function tell(d) {
-  for (const q of F.due(s.r, { d, speed: s.speed, now: Date.now(), way: s.way }, { off, said: s.said, ref: s.ref })) { guide.remember(q.id); guide.say([{ kind: "ahead", text: q.text }]); guide.tell(q.title, q.when, guide.GRAVE.test(q.title), true); if (!CAR && !document.hidden) planner.toast(`${q.title}: ${q.when}`) }
+  for (const q of F.due(s.r, { d, speed: s.speed, now: Date.now(), way: s.way }, { off, said: s.said, ref: s.ref })) { guide.remember(q.id); guide.say([{ kind: "ahead", text: q.text }]); const grave = guide.GRAVE.test(q.title), w = grave && s.r.warned.find(w => (w.id ?? w.title) === q.id), held = w && window.storms?.raise(w, { title: q.title, text: q.when, at: s.last && { ...s.last, way: s.way } }); if (!(held && CAR)) guide.tell(q.title, q.when, grave, true); if (!held && !CAR && !document.hidden) planner.toast(`${q.title}: ${q.when}`) }
 }
 /** The roads of a tile of the map; the service worker answers from the kept map where there is no connection */
 let address = null; const held = new Map();

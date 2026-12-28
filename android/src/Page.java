@@ -186,6 +186,7 @@ abstract class Page {
         @JavascriptInterface public void askNotes() { later(Page.this::notes); }
         @JavascriptInterface public void note(String far, String text) { Drive.note(far, text); }
         @JavascriptInterface public void step(String json) { later(() -> Page.this.step(json)); }
+        @JavascriptInterface public boolean storms() { return true; }   // the car's screens can hold a storm until it is answered
         @JavascriptInterface public void told(String what, String json) { later(() -> Page.this.told(what, json)); }
         @JavascriptInterface public void commutes(boolean on) { Commutes.plan(app, on); }
         @JavascriptInterface public void commute(String id, String title, String text) { Commutes.tell(app, id, title, text); }

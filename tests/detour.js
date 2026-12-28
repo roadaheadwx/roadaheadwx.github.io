@@ -8,6 +8,7 @@ assert(!T.worth(q("traffic", 0, { more: 300 })) && !T.worth(q("snow", 1)) && !T.
 assert.equal(T.serious([q("chains", 2)], 5.99e4).length, 0); assert.equal(T.serious([q("chains", 2)], 0).length, 1);
 const al = (title, sort) => q("alert", sort === "warning" ? 3 : 2, { title, warning: { sort } }); assert(T.worth(al("Winter Storm Warning", "warning")) && !T.worth(al("Wind Advisory", "other")) && !T.worth(al("Winter Storm Watch", "watch")) && !T.worth(al("Coastal Flood Warning", "warning"))); assert.equal(T.burden([al("Wind Advisory", "other")]), 0);
 assert.equal(T.first([q("snow", 2, { a: 1e4 }), q("chains", 3), q("ice", 3, { a: 8e4 })]).kind, "chains"); assert.equal(T.first([]), null);
+assert.equal(T.better(al("Severe Thunderstorm Warning", "warning"), at(a, 7200, [{ ...al("Severe Thunderstorm Warning", "warning"), b: 9e4 }]), at(b, 7300, [al("Wind Advisory", "other")]))?.more, 100);   // an advisory on the other way does not count against it
 // Once for each, again if it gets worse
 const m = T.mark(a, q("snow", 2)); assert(T.seen([m], T.mark(a, q("snow", 2, { a: 8e4 })))); assert(!T.seen([m], T.mark(a, q("snow", 3)))); assert(!T.seen([m], T.mark(a, q("wind", 2))));
 // Chains: another highway counts, the road beside does not, nor one with the same report, nor a far longer one
