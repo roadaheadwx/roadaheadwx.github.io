@@ -24,6 +24,7 @@ public class CarTrial extends Activity {
     TestCarContext car;
     SessionController session;
     SurfaceCallback map;
+    private SurfaceContainer glass;
 
     @Override protected void onCreate(Bundle none) {
         super.onCreate(none);
@@ -37,7 +38,7 @@ public class CarTrial extends Activity {
         SurfaceView v = new SurfaceView(this);
         v.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder h) { }
-            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int t) { map.onSurfaceAvailable(new SurfaceContainer(h.getSurface(), w, t, 320)); map.onVisibleAreaChanged(new Rect(w / 3, 0, w, t - 80)); }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int t) { map.onSurfaceAvailable(glass = new SurfaceContainer(h.getSurface(), w, t, 320)); map.onVisibleAreaChanged(new Rect(w / 3, 0, w, t - 80)); }
             @Override public void surfaceDestroyed(SurfaceHolder h) { map.onSurfaceDestroyed(new SurfaceContainer(null, 0, 0, 0)); }
         });
         setContentView(v);
@@ -63,6 +64,7 @@ public class CarTrial extends Activity {
         Screen top = car.getCarService(ScreenManager.class).getTop();
         if (p.equals("leave")) { car.getLifecycleOwner().getRegistry().setCurrentState(Lifecycle.State.DESTROYED); on = null; finish(); return; }
         if (p.equals("dark")) { map.onSurfaceDestroyed(new SurfaceContainer(null, 0, 0, 0)); return; }
+        if (p.equals("front")) { map.onSurfaceAvailable(glass); return; }   // and back from the other app
         if (p.equals("back")) { car.getCarService(ScreenManager.class).pop(); return; }
         if (p.equals("strip")) {   // the k-th button of the strip above
             Template w = top.onGetTemplate(); androidx.car.app.model.ActionStrip a = w instanceof androidx.car.app.model.ListTemplate ? ((androidx.car.app.model.ListTemplate) w).getActionStrip() : w instanceof androidx.car.app.model.SearchTemplate ? ((androidx.car.app.model.SearchTemplate) w).getActionStrip() : ((androidx.car.app.navigation.model.NavigationTemplate) w).getActionStrip();
