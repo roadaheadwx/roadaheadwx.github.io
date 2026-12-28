@@ -28,6 +28,7 @@ def page(js, car=False):
         m = json.loads(ws.recv())
         if m.get("id") == 1: ws.close(); return m.get("error") if "result" not in m else m["result"]["result"].get("value", m["result"].get("exceptionDetails"))
 bad = []
+WAYS = "ahead.map.queryRenderedFeatures({layers:['ways']}).length>0"
 def check(what, ok, more=""):
     print("ok  " if ok else "BAD ", what, more, flush=True)
     if not ok: bad.append(what)
@@ -152,7 +153,6 @@ if sys.argv[3] == "offline":
     page("places.turn('gas')"); check("gas stations are found without a connection", until("/[1-9]\\d* gas/.test(document.querySelector('#near+.note').textContent)", 30), str(page("document.querySelector('#near+.note').textContent"))); look("gas-offline"); page("places.turn('gas')")
     began = time.time(); page("(planner.drive={...planner.blank(),places:[{name:'Boise',lat:43.6150,lon:-116.2023},{name:'Salmon',lat:45.1757,lon:-113.8959}]},planner.show(),planner.find(),1)")
     check("a route is found without a connection", until("!!planner.drive.routes[0]?.local", 90, 1), f"{time.time() - began:.0f} s " + str(page("JSON.stringify([planner.problem,planner.drive.routes.map(r=>[r.title,Math.round(r.length/1609),Math.round(r.time/60)])])"))); time.sleep(6); look("route-offline")
-    WAYS = "ahead.map.queryRenderedFeatures({layers:['ways']}).length>0"
     check("the route is on the map", until(WAYS, 20), str(page("JSON.stringify((m=>{const s=m.getSource('ways');return {src:!!s,layer:!!m.getLayer('ways'),loaded:s&&m.isSourceLoaded('ways'),n:s?._data?.geojson?.features?.length,busy:s?._isUpdatingWorker,wait:!!s?._pendingWorkerUpdate?.data,keys:s&&Object.keys(s).filter(k=>/pend|updat|abort/i.test(k)),styled:m.isStyleLoaded(),z:m.getZoom(),tiles:m.areTilesLoaded()}})(ahead.map))")) + adb("logcat", "-d", "-s", "chromium:*")[-1500:])
     print("memory:", re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {APP}")))
 
@@ -176,7 +176,7 @@ else:
     check("the map goes with the car's day and night", page("theme.read().car==='car'&&theme.dark.matches===RoadAheadApp.night()", True) is True, str(page("[theme.dark.matches,RoadAheadApp.night()].join()", True)))
     page("theme.change({car:'light'})"); check("the phone's choice for the car's screen reaches it", until("!theme.dark.matches", 15, car=True)); look("car light"); page("theme.change({car:'car'})"); time.sleep(4)
     print("sizes:", page("JSON.stringify([innerWidth,innerHeight,car.pad,document.getElementById('credit').getBoundingClientRect(),getComputedStyle(document.getElementById('credit')).cssText.slice(0,80),matchMedia('(prefers-color-scheme:dark)').matches,ahead.map.queryRenderedFeatures({layers:['ways']}).length])", True))
-    check("the way stays on the map from day to night", until("ahead.ready&&" + WAYS, 25, car=True)); look("car-night")
+    page("theme.change({car:'dark'})", True); time.sleep(3); check("the way stays on the map from day to night", until("theme.dark.matches&&ahead.ready&&" + WAYS, 25, car=True)); look("car-night")
     page("(()=>{const x=ahead.map.painter.context.gl.getExtension('WEBGL_lose_context');theme.change({car:'light'});setTimeout(()=>{x.loseContext();setTimeout(()=>x.restoreContext(),700)},150)})()", True); time.sleep(4)
     check("and when the phone took the graphics away meanwhile", until("ahead.ready&&" + WAYS, 30, car=True)); page("theme.change({car:'car'})", True); time.sleep(4)
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("!!guide.on", True) is True)
