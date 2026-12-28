@@ -187,15 +187,24 @@ else:
     page("planner.spots.change(v=>{v.places.push({id:'t1',name:'Test Hill',more:'',lon:-116.1,lat:43.7,folder:'Ski areas',at:Date.now()})}),car.list(),1", True); check("a folder is listed in the car", said(r"Home: .*Ski areas", 15), log("CarTrial")[-400:])
     adb("logcat", "-c"); press("0"); check("and opens", said(r"Box: .*Test Hill", 15), log("CarTrial")[-400:]); press("back")
     adb("logcat", "-c"); press("strip --es k 0"); check("the search opens", said(r"Find: ", 10), log("CarTrial")[-400:]); press("strip --es k 0"); check("and is left for the map", said(r"Look: ", 10), log("CarTrial")[-400:]); look("car-map")
+    lay = page("guide.lie()", True); press("beside --es k 2"); check("the view changes without a route", page("guide.lie()", True) != lay, str(lay)); press("beside --es k 2"); press("beside --es k 2")
+    adb("logcat", "-c"); press("beside --es k 3"); check("the base maps open", said(r"Bases: .*Standard.*Satellite", 15), log("CarTrial")[-400:]); press("choose --es k 1"); check("satellite is chosen in the car alone", until("ahead.ready&&ahead.base.want&&!!ahead.map.getLayer('photo0')&&!ahead.kept.photo", 25, car=True)); time.sleep(4)
+    page("Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false}),1", True); check("without a signal the plain map shows", until("ahead.base.away&&ahead.map.getLayoutProperty('photo0','visibility')==='none'", 25, car=True)); check("and the choice says so", said(r"Bases: .*No signal", 15), log("CarTrial")[-400:])
+    page("delete navigator.onLine,1", True); check("satellite comes back with the signal", until("!ahead.base.away&&ahead.map.getLayoutProperty('photo0','visibility')!=='none'", 50, car=True)); press("choose --es k 0"); until("ahead.ready&&!ahead.base.want", 25, car=True); press("back"); check("and back to the map", said(r"Look: ", 10))
     adb("logcat", "-c"); press("strip --es k 1"); check("and from there back to the list", said(r"Home: ", 10), log("CarTrial")[-400:]); page("planner.spots.drop('t1'),1", True)
 
     # Without a route the car shows a storm too, over the list
     roams(True); time.sleep(4); look("car-roaming"); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); page("alerts.onWay=wayWas,1", True)
 
+    # What is close by, from the search
+    at(-116.2023, 43.6150); adb("logcat", "-c"); press("find --es text ''"); page("car.search(''),1", True); check("gas, food, groceries and hotels come first in the search", said(r"Find: +\| Gas \| Food \| Groceries \| Hotels", 15), log("CarTrial")[-400:])
+    press("0"); check("the closest gas stations are listed", said(r"Near: .*\| .* mi", 40), log("CarTrial")[-500:]); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press back"); time.sleep(2); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press back"); time.sleep(2)
+
     # A new drive from the car
     adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); check("the car finds places", said(r"Find: .*McCall", 25), log("CarTrial")[-600:])
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); check("the car lists the routes", said(r"Routes: .* \| .*mi", 45), log("CarTrial")[-500:])
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); time.sleep(4); at(-116.2024, 43.6151); check("a drive starts in the car", until("!!guide.on", 20, car=True)); look("car-new")
+    check("arrows lie at the turns, above everything", page("ahead.map.getStyle().layers.at(-1).id==='turn-next'&&guide.bends(guide.on.r,0,guide.on.f.state.turn,.6).filter(q=>q.big).length===1", True) is True)
     page("RoadAheadApp.told('closed','US 95 at the test')", True); time.sleep(5); check("a closed road ahead is asked about", said(r"Going: ", 10) and page("!!guide.on", True) is True and APP not in adb("logcat", "-d", "-b", "crash"))
     # A warning of a severe storm that comes while one is in it: large on the car's screen, once
     adb("logcat", "-c"); page("""(()=>{const was=alerts.onWay;alerts.onWay=async(r,ask,span)=>{r.warned=[{id:'KBOI.SV.W.0001',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]};window.stormTest=()=>{alerts.onWay=was}})()""", True)

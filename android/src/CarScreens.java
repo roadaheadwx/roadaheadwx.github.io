@@ -85,6 +85,9 @@ final class CarScreens {
         }
         /** Asks for the routes of a saved drive, or for those to a place */
         static String open(JSONObject p) { return p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")"; }
+        /** The way the map lies, and which map it is: among the buttons beside the map, with a route and without */
+        Action lying(String look) { return new Action.Builder().setIcon(icon(look.equals("north") ? R.drawable.look_north : look.equals("ahead") ? R.drawable.look_ahead : R.drawable.look_tilt)).setOnClickListener(() -> map.run("window.car?.look()")).build(); }
+        Action layers() { return new Action.Builder().setIcon(icon(R.drawable.layers)).setOnClickListener(() -> getScreenManager().push(new Bases(getCarContext(), map))).build(); }
         static JSONArray list(String json) { try { return new JSONArray(json); } catch (JSONException none) { return new JSONArray(); } }
     }
 
@@ -118,16 +121,57 @@ final class CarScreens {
 
     /** The map without a route */
     static final class Look extends Base {
+        private String look = "tilt";
         Look(CarContext c, CarMap map) { super(c, map); }
         @Override public void onStart(@NonNull LifecycleOwner me) { map.run("window.car?.map(true)"); }
         @Override public void onStop(@NonNull LifecycleOwner me) { map.run("window.car?.map(false)"); }
-        @Override public void heard(String what, String json) { super.heard(what, json); if (what.equals("ready")) map.run("window.car?.map(true)"); }
+        @Override public void heard(String what, String json) { super.heard(what, json); if (what.equals("ready")) map.run("window.car?.map(true)"); if (what.equals("view")) { look = json; invalidate(); } }
         @NonNull @Override public Template onGetTemplate() {
             return new NavigationTemplate.Builder().setActionStrip(new ActionStrip.Builder()
                     .addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> { getScreenManager().popToRoot(); getScreenManager().push(new Find(getCarContext(), map)); }).build())
                     .addAction(new Action.Builder().setTitle("Saved").setOnClickListener(() -> getScreenManager().popToRoot()).build()).build())
                 .setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
-                    .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build()).build()).build();
+                    .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build()).addAction(lying(look)).addAction(layers()).build()).build();
+        }
+    }
+
+    /** Which map lies under the roads. Without a signal it says that the downloaded one shows */
+    static final class Bases extends Base {
+        private JSONObject now;
+        Bases(CarContext c, CarMap map) { super(c, map); }
+        @Override public void onStart(@NonNull LifecycleOwner me) { map.run("window.car?.bases(true)"); }
+        @Override public void onStop(@NonNull LifecycleOwner me) { map.run("window.car?.bases(false)"); }
+        @Override void begun() { }   // the directions go on under it
+        @Override public void heard(String what, String json) {
+            if (what.equals("base")) { try { now = new JSONObject(json); } catch (JSONException none) { return; } invalidate(); return; }
+            if (what.equals("closed") || what.equals("ended")) { getScreenManager().pop(); Screen under = getScreenManager().getTop(); if (under instanceof CarMap.Ear) ((CarMap.Ear) under).heard(what, json); return; }
+            super.heard(what, json);
+        }
+        @NonNull @Override public Template onGetTemplate() {
+            ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Base map").setHeaderAction(Action.BACK);
+            if (now == null) return t.setLoading(true).build();
+            boolean photo = now.optBoolean("photo"), off = now.optBoolean("off");
+            Row.Builder plain = new Row.Builder().setTitle("Standard").setImage(icon(R.drawable.map)), aerial = new Row.Builder().setTitle("Satellite").setImage(icon(R.drawable.satellite));
+            if (off) plain.addText(now.optBoolean("kept") ? "No signal: showing downloaded maps" : "No signal, and no downloaded map here");
+            if (off) aerial.addText(photo ? "Returns when there is signal" : "Needs a signal");
+            return t.setSingleList(new ItemList.Builder().addItem(plain.build()).addItem(aerial.build()).setSelectedIndex(photo ? 1 : 0).setOnSelectedListener(i -> map.run("window.car?.base(" + (i == 1) + ")")).build()).build();
+        }
+    }
+
+    /** The closest gas stations, places to eat, grocery stores or hotels */
+    static final class Near extends Base {
+        private final String name;
+        private JSONArray all;
+        private String problem = "";
+        Near(CarContext c, CarMap map, String name, String kind) { super(c, map); this.name = name; map.run("window.car?.near(" + JSONObject.quote(kind) + ")"); }
+        @Override public void heard(String what, String json) {
+            super.heard(what, json);
+            if (what.equals("near")) { all = list(json); problem = ""; invalidate(); }
+            if (what.equals("nothing")) { all = new JSONArray(); problem = json; invalidate(); }
+        }
+        @NonNull @Override public Template onGetTemplate() {
+            ListTemplate.Builder t = new ListTemplate.Builder().setTitle(name).setHeaderAction(Action.BACK).setActionStrip(new ActionStrip.Builder().addAction(toMap()).build());
+            return all == null ? t.setLoading(true).build() : t.setSingleList(rows(name, all, true, problem.isEmpty() ? "Nothing was found." : problem)).build();
         }
     }
 
@@ -145,6 +189,8 @@ final class CarScreens {
             for (int i = 0; i < Math.min(room(), found.length()); i++) {
                 JSONObject p = found.optJSONObject(i);
                 if (p == null) continue;
+                String kind = p.optString("kind");
+                if (!kind.isEmpty()) { l.addItem(new Row.Builder().setTitle(p.optString("name")).setImage(icon(kind.equals("gas") ? R.drawable.gas : kind.equals("charge") ? R.drawable.charge : kind.equals("food") ? R.drawable.food : kind.equals("store") ? R.drawable.store : R.drawable.bed)).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Near(getCarContext(), map, p.optString("name"), kind))).build()); continue; }
                 Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), open(p))));
                 if (!p.optString("more").isEmpty()) r.addText(p.optString("more"));
                 l.addItem(r.build());
@@ -187,6 +233,7 @@ final class CarScreens {
         private JSONObject step;
         private boolean asked;
         Going(CarContext c, CarMap map) { super(c, map); read(map.step); }
+        @Override public void onStart(@NonNull LifecycleOwner me) { if (map.step != null) read(map.step); }   // back from another screen
         private void read(String json) { try { step = json == null ? null : new JSONObject(json); } catch (JSONException none) { step = null; } }
         @Override public void heard(String what, String json) {
             switch (what) {
@@ -250,7 +297,7 @@ final class CarScreens {
             top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
                 .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build())
-                .addAction(new Action.Builder().setIcon(icon(look.equals("north") ? R.drawable.look_north : look.equals("ahead") ? R.drawable.look_ahead : R.drawable.look_tilt)).setOnClickListener(() -> map.run("window.car?.look()")).build()).build());
+                .addAction(lying(look)).addAction(layers()).build());
             if (step == null) return t.setNavigationInfo(new RoutingInfo.Builder().setLoading(true).build()).build();
             boolean km = step.optBoolean("km");
             String note = step.optString("note");

@@ -13,9 +13,43 @@ async function list() {
   tell("drives", [...names.map(name => ({ name, ...of(name) })), ...of("").in]);
 }
 /** The map without a route, around where one is; it stays where it is moved to */
-let seen = null, held = false; const dot = new maplibregl.Marker({ element: ahead.el("div", { className: "me" }) });
-function here() { if (guide.on || !seen) return; dot.setLngLat(seen).addTo(map); if (held) return; map.setPadding(car.pad ?? {}); map.easeTo({ center: seen, zoom: Math.max(12, Math.min(15, map.getZoom())), bearing: 0, pitch: 0, duration: 600 }) }
-let watching; function watchHere(on) { if (watching !== undefined) navigator.geolocation.clearWatch(watching); watching = undefined; dot.remove(); held = false; if (on) { here(); watching = navigator.geolocation.watchPosition(({ coords: c }) => { seen = [c.longitude, c.latitude]; here() }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 }) } }
+let seen = null, heading = null, held = false, last = 0; const arrow = guide.me.getElement();
+/** It lies as chosen for the drives: tilted, or from above with the way ahead or the north at the top */
+function here(ms = 0) {
+  if (guide.on || !seen) return; const view = guide.lie(), way = view === "north" ? 0 : heading ?? 0; arrow.classList.toggle("still", heading === null); guide.glide({ lon: seen[0], lat: seen[1], way: heading ?? 0 }, ms); if (held) return; map.setPadding(car.pad ?? {});
+  const p = car.pad ?? { top: 0, bottom: 0 }; map.easeTo({ center: seen, zoom: Math.max(12, Math.min(15, map.getZoom())), bearing: way, pitch: view === "tilt" ? 50 : 0, offset: [0, view === "north" ? 0 : (innerHeight - p.top - p.bottom) * .2], duration: ms || 600, easing: x => x, essential: true });
+}
+const lies = () => tell("view", guide.lie());
+let watching; function watchHere(on) { if (watching !== undefined) navigator.geolocation.clearWatch(watching); watching = undefined; if (!guide.on) guide.unseat(); arrow.classList.remove("still"); held = false; if (on) { lies(); here(); watching = navigator.geolocation.watchPosition(({ coords: c }) => { const now = Date.now(), ms = now - last < 3000 ? 1100 : 0; last = now; seen = [c.longitude, c.latitude]; if (Number.isFinite(c.heading) && c.speed > 1.5) heading = c.heading; here(ms) }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 }) } }
+// ---- Satellite needs a signal. Without one the plain map shows, from the downloaded states, until the signal has held for a while
+const base = ahead.base, PHOTOS = ["photo0", "photo1", "photo2"], WAIT = 5000, HOLD = 20000; let good = 0, failed = 0, since = 0, back = 0, off = false, open = false, busy = false, said = "";
+map.on("data", e => { if (PHOTOS.includes(e.sourceId) && e.tile?.state === "loaded") good = Date.now() }); map.on("error", e => { if (PHOTOS.includes(e.sourceId)) failed = Date.now() });
+/** Whether either of the two sources of pictures answers at all */
+const signal = () => navigator.onLine ? Promise.any(["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/0/0/0.jpg", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/0/0/0"].map(u => fetch(u, { cache: "no-store", signal: AbortSignal.timeout(4000) }))).then(() => true, () => false) : Promise.resolve(false);
+const bases = (always = false) => { const c = map.getCenter(), [lon, lat] = seen ?? [c.lng, c.lat], now = JSON.stringify({ photo: base.want, off: off || base.away, kept: !!window.regions?.covers([{ lon, lat }]) }); if (always || now !== said) tell("base", said = now) };
+async function look() {
+  if (busy) return; busy = true; try {
+    if (base.away) { off = !(await signal()); if (off) back = 0; else if (!base.want || Date.now() - (back ||= Date.now()) >= HOLD) { base.leave(false); back = since = 0 } }
+    else if (base.want && ahead.ready) { const stuck = !navigator.onLine || failed > good || PHOTOS.some(id => map.getLayer(id)?.visibility !== "none" && map.getSource(id) && !map.isSourceLoaded(id)); if (!stuck) since = 0; else if (Date.now() - (since ||= Date.now()) >= WAIT) { off = !(await signal()); if (off) { back = 0; base.leave(true) } } else if (open) off = !(await signal()); if (!stuck) off = false }
+    else if (open) off = !(await signal());
+  } finally { busy = false } if (open) bases();
+}
+setInterval(look, 3000);
+async function choose(photo) { off = !(await signal()); back = 0; if (photo && off) base.away = true; else if (!photo) base.away = false; base.choose(photo); bases(true); if (photo && off) tell("say", "No signal. Satellite shows when there is one.") }
+
+// ---- Gas, food, groceries and hotels close by
+const place = () => seen && Date.now() - last < 6e4 ? Promise.resolve(seen) : new Promise((yes, no) => navigator.geolocation.getCurrentPosition(({ coords: c }) => yes([c.longitude, c.latitude]), no, { enableHighAccuracy: true, maximumAge: 6e4, timeout: 12000 }));
+const kinds = () => places.kinds().map(kind => ({ kind, name: places.TYPES[kind].name })); let closeBy = 0;
+async function near(kind) {
+  const me = ++closeBy, T = places.TYPES[kind], done = (what, v) => { if (me === closeBy) tell(what, v) }; let at; try { at = await place() } catch { done("nothing", "Your location is not known yet."); return }
+  let list = null; if (kind === "charge") list = await chargers.load().catch(() => null); else {
+    if (navigator.onLine) list = await places.ask(places.url(kind, ...at, 40)).then(places.read, () => null);
+    if (!list) { const [x, y] = places.tileAt(...at).map(Math.floor), got = [], seenAt = new Set(); let read = 0; for (let r = 0; r <= 6 && got.length < 8; r += 2) { const want = []; for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const t = `${x + i}/${y + j}`; if (!seenAt.has(t)) { seenAt.add(t); want.push(t) } } for (const g of await Promise.allSettled(want.map(places.load))) if (g.status === "fulfilled") { read++; got.push(...g.value.filter(q => q.kind === kind)) } if (me !== closeBy) return } list = read ? got : null }
+  }
+  if (!list) { done("nothing", `No signal, and no ${T.many} on the downloaded map here.`); return }
+  const all = places.near(list, at, at).slice(0, 24); if (!all.length) { done("nothing", `No ${T.many} within ${units.far(4e4)} ${units.mi}.`); return }
+  done("near", all.map(({ q, far }) => ({ name: q.name, more: [`${units.far(far)} ${units.mi}`, q.what, q.more?.split("\n")[0]].filter(Boolean).join(", "), lon: q.lon, lat: q.lat })));
+}
 /** The routes as far as they are known, again with each piece of weather that comes */
 function routes() {
   clearInterval(watch); sent = ""; const since = Date.now(), look = () => { const t = P.drive; if (P.problem) { clearInterval(watch); tell("problem", P.problem); return } if (!t.routes.length) { if (!P.busy && Date.now() - since > 4000) { clearInterval(watch); tell("problem", "No route was found.") } return }
@@ -24,11 +58,12 @@ function routes() {
 window.car = {
   pad: null, scale: 1, list, map: watchHere,
   /** Saved places and drives by their name first, then other places. No text: what was chosen before, for when the car lets nobody type */
-  async search(text) { const me = ++asked, own = mixed(P.spots.named(text).map(spot), (await P.saved(text)).map(({ d, ...o }) => o)), found = text ? await P.search(text).catch(() => []) : P.spots.read().went; if (me === asked) tell("found", [...own.slice(0, text ? 3 : 6), ...found].slice(0, 8)) },
+  async search(text) { const me = ++asked, own = mixed(P.spots.named(text).map(spot), (await P.saved(text)).map(({ d, ...o }) => o)), found = text ? await P.search(text).catch(() => []) : P.spots.read().went; const kind = text && places.wanted(text), quick = text ? kinds().filter(k => k.kind === kind) : kinds(); if (me === asked) tell("found", [...quick, ...own.slice(0, text ? 3 : 6), ...found].slice(0, text ? 8 : 12)) },
+  near, base: choose, bases(on) { open = on; if (on) { bases(true); look() } },
   go(p) { if (!p.own) P.spots.went({ name: p.name, more: p.more ?? "", lon: p.lon, lat: p.lat }); P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
   async saved(id) { const d = await keeping.get(id); if (!d) { tell("problem", "This drive is no longer there."); return } P.open(d); routes() },
   start(i) { watchHere(false); clearInterval(watch); const t = P.drive; if (!t.routes[i]) return; t.pick = i; guide.start(t, false) },
-  take() { guide.resume() }, end() { clearInterval(watch); if (guide.on) { guide.stop(true); P.drive = P.blank(); P.draw() } else tell("ended", "") }, voice() { guide.voices() }, center() { held = false; if (guide.on) guide.center(); else here() }, look() { guide.look() }, around() { guide.around() }, keep() { guide.keepGoing() },
+  take() { guide.resume() }, end() { clearInterval(watch); if (guide.on) { guide.stop(true); P.drive = P.blank(); P.draw() } else tell("ended", "") }, voice() { guide.voices() }, center() { held = false; if (guide.on) guide.center(); else here() }, look() { guide.look(); lies(); here() }, around() { guide.around() }, keep() { guide.keepGoing() },
   /** In pixels of the car's screen, which is `wide` */
   room(left, top, right, bottom, wide) { const f = this.scale = innerWidth / wide || 1; [left, top, right, bottom] = [left, top, right, bottom].map(v => Math.round(v * f)); this.pad = { left, top, right, bottom }; credit.style.cssText = `right:${right + 6}px;bottom:${bottom + 4}px`; if (guide.on) map.setPadding(this.pad); else if (watching !== undefined) here() },
   pan(x, y) { held = true; guide.free(); map.panBy([x * this.scale, y * this.scale], { duration: 0 }) }, zoom(by) { if (by > 0) { held = true; guide.free(); map.easeTo({ zoom: map.getZoom() + Math.log2(by), duration: 0 }) } }

@@ -68,6 +68,8 @@ public class CarTrial extends Activity {
             Template w = top.onGetTemplate(); androidx.car.app.model.ActionStrip a = w instanceof androidx.car.app.model.ListTemplate ? ((androidx.car.app.model.ListTemplate) w).getActionStrip() : w instanceof androidx.car.app.model.SearchTemplate ? ((androidx.car.app.model.SearchTemplate) w).getActionStrip() : ((androidx.car.app.navigation.model.NavigationTemplate) w).getActionStrip();
             ((androidx.car.app.model.Action) a.getActions().get(Integer.parseInt(i.getStringExtra("k")))).getOnClickDelegate().sendClick(new androidx.car.app.OnDoneCallback() { }); return;
         }
+        if (p.equals("beside")) { ((androidx.car.app.navigation.model.NavigationTemplate) top.onGetTemplate()).getMapActionStrip().getActions().get(Integer.parseInt(i.getStringExtra("k"))).getOnClickDelegate().sendClick(new androidx.car.app.OnDoneCallback() { }); return; }   // the k-th button beside the map
+        if (p.equals("choose")) { ((androidx.car.app.model.ListTemplate) top.onGetTemplate()).getSingleList().getOnSelectedDelegate().sendSelected(Integer.parseInt(i.getStringExtra("k")), new androidx.car.app.OnDoneCallback() { }); return; }
         if (p.equals("find")) { car.getCarService(ScreenManager.class).push(new CarScreens.Find(car, CarMap.on)); CarMap.on.run("window.car?.search(" + org.json.JSONObject.quote(i.getStringExtra("text")) + ")"); return; }
         Template t = top.onGetTemplate();
         Object l = t instanceof androidx.car.app.model.ListTemplate ? ((androidx.car.app.model.ListTemplate) t).getSingleList() : t instanceof androidx.car.app.model.SearchTemplate ? ((androidx.car.app.model.SearchTemplate) t).getItemList() : null;
