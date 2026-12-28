@@ -176,8 +176,18 @@ else:
     check("the map goes with the car's day and night", page("theme.read().car==='car'&&theme.dark.matches===RoadAheadApp.night()", True) is True, str(page("[theme.dark.matches,RoadAheadApp.night()].join()", True)))
     page("theme.change({car:'light'})"); check("the phone's choice for the car's screen reaches it", until("!theme.dark.matches", 15, car=True)); look("car light"); page("theme.change({car:'car'})"); time.sleep(4)
     print("sizes:", page("JSON.stringify([innerWidth,innerHeight,car.pad,document.getElementById('credit').getBoundingClientRect(),getComputedStyle(document.getElementById('credit')).cssText.slice(0,80),matchMedia('(prefers-color-scheme:dark)').matches,ahead.map.queryRenderedFeatures({layers:['ways']}).length])", True))
+    check("the way stays on the map from day to night", until("ahead.ready&&" + WAYS, 25, car=True)); look("car-night")
+    page("(()=>{const x=ahead.map.painter.context.gl.getExtension('WEBGL_lose_context');theme.change({car:'light'});setTimeout(()=>{x.loseContext();setTimeout(()=>x.restoreContext(),700)},150)})()", True); time.sleep(4)
+    check("and when the phone took the graphics away meanwhile", until("ahead.ready&&" + WAYS, 30, car=True)); page("theme.change({car:'car'})", True); time.sleep(4)
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press dark"); time.sleep(3); check("it goes on with another app in front", page("!!guide.on", True) is True)
     page("car.end()", True); time.sleep(3); check("End goes back to the list", said(r"Home: ", 10))
+
+    # Folders, the map alone, and out of the search
+    press = lambda what: (shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press {what}"), time.sleep(3))
+    page("planner.spots.change(v=>{v.places.push({id:'t1',name:'Test Hill',more:'',lon:-116.1,lat:43.7,folder:'Ski areas',at:Date.now()})}),car.list(),1", True); check("a folder is listed in the car", said(r"Home: .*Ski areas", 15), log("CarTrial")[-400:])
+    adb("logcat", "-c"); press("0"); check("and opens", said(r"Box: .*Test Hill", 15), log("CarTrial")[-400:]); press("back")
+    adb("logcat", "-c"); press("strip --es k 0"); check("the search opens", said(r"Find: ", 10), log("CarTrial")[-400:]); press("strip --es k 0"); check("and is left for the map", said(r"Look: ", 10), log("CarTrial")[-400:]); look("car-map")
+    adb("logcat", "-c"); press("strip --es k 1"); check("and from there back to the list", said(r"Home: ", 10), log("CarTrial")[-400:]); page("planner.spots.drop('t1'),1", True)
 
     # Without a route the car shows a storm too, over the list
     roams(True); time.sleep(4); look("car-roaming"); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); page("alerts.onWay=wayWas,1", True)

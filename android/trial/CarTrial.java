@@ -64,6 +64,10 @@ public class CarTrial extends Activity {
         if (p.equals("leave")) { car.getLifecycleOwner().getRegistry().setCurrentState(Lifecycle.State.DESTROYED); on = null; finish(); return; }
         if (p.equals("dark")) { map.onSurfaceDestroyed(new SurfaceContainer(null, 0, 0, 0)); return; }
         if (p.equals("back")) { car.getCarService(ScreenManager.class).pop(); return; }
+        if (p.equals("strip")) {   // the k-th button of the strip above
+            Template w = top.onGetTemplate(); androidx.car.app.model.ActionStrip a = w instanceof androidx.car.app.model.ListTemplate ? ((androidx.car.app.model.ListTemplate) w).getActionStrip() : w instanceof androidx.car.app.model.SearchTemplate ? ((androidx.car.app.model.SearchTemplate) w).getActionStrip() : ((androidx.car.app.navigation.model.NavigationTemplate) w).getActionStrip();
+            ((androidx.car.app.model.Action) a.getActions().get(Integer.parseInt(i.getStringExtra("k")))).getOnClickDelegate().sendClick(new androidx.car.app.OnDoneCallback() { }); return;
+        }
         if (p.equals("find")) { car.getCarService(ScreenManager.class).push(new CarScreens.Find(car, CarMap.on)); CarMap.on.run("window.car?.search(" + org.json.JSONObject.quote(i.getStringExtra("text")) + ")"); return; }
         Template t = top.onGetTemplate();
         Object l = t instanceof androidx.car.app.model.ListTemplate ? ((androidx.car.app.model.ListTemplate) t).getSingleList() : t instanceof androidx.car.app.model.SearchTemplate ? ((androidx.car.app.model.SearchTemplate) t).getItemList() : null;

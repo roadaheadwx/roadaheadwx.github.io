@@ -32,7 +32,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The four screens in the car: saved drives, search, the routes to choose from, and the directions */
+/** The screens in the car: what is saved, a folder of it, search, the map, the routes to choose from, and the directions */
 final class CarScreens {
     private CarScreens() { }
 
@@ -60,6 +60,29 @@ final class CarScreens {
                 android.util.Log.i("RoadAhead", "alert " + title);
             } else toast(title + ": " + text);
         }
+        /** From any list to the map alone */
+        Action toMap() { return new Action.Builder().setTitle("Map").setOnClickListener(() -> { getScreenManager().popToRoot(); getScreenManager().push(new Look(getCarContext(), map)); }).build(); }
+        /** Places, drives and folders as rows. What the car has no room for comes after one more tap */
+        ItemList rows(String name, JSONArray all, boolean more, String none) {
+            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage(none);
+            int fit = Math.max(2, room()), n = all.length() <= fit ? all.length() : more ? fit - 1 : fit;
+            for (int i = 0; i < n; i++) {
+                JSONObject o = all.optJSONObject(i);
+                if (o == null) continue;
+                String title = o.optString("name").isEmpty() ? "Drive" : o.optString("name"), text = o.optString("more");
+                JSONArray in = o.optJSONArray("in");
+                Row.Builder r = new Row.Builder().setTitle(title).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(in != null ? new Box(getCarContext(), map, title, in, true) : new Routes(getCarContext(), map, title, open(o))));
+                if (in != null) r.setImage(icon(R.drawable.folder));
+                if (!text.isEmpty()) r.addText(text);
+                l.addItem(r.build());
+            }
+            if (n < all.length() && more) {
+                JSONArray rest = new JSONArray();
+                for (int i = n; i < all.length(); i++) rest.put(all.opt(i));
+                l.addItem(new Row.Builder().setTitle("More").addText(rest.length() + " more").setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Box(getCarContext(), map, name, rest, false))).build());
+            }
+            return l.build();
+        }
         /** Asks for the routes of a saved drive, or for those to a place */
         static String open(JSONObject p) { return p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")"; }
         static JSONArray list(String json) { try { return new JSONArray(json); } catch (JSONException none) { return new JSONArray(); } }
@@ -76,18 +99,35 @@ final class CarScreens {
         }
         @NonNull @Override public Template onGetTemplate() {
             ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Road Ahead").setHeaderAction(Action.APP_ICON)
-                .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> getScreenManager().push(new Find(getCarContext(), map))).build()).build());
+                .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> getScreenManager().push(new Find(getCarContext(), map))).build()).addAction(toMap()).build());
             if (drives == null) return t.setLoading(true).build();
-            ItemList.Builder l = new ItemList.Builder().setNoItemsMessage("Search for a place. Places and drives saved on your phone also show here.");
-            for (int i = 0; i < Math.min(room(), drives.length()); i++) {
-                JSONObject d = drives.optJSONObject(i);
-                if (d == null) continue;
-                String name = d.optString("name", "Drive"), more = d.optString("more");
-                Row.Builder r = new Row.Builder().setTitle(name).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, name, open(d))));
-                if (!more.isEmpty()) r.addText(more);
-                l.addItem(r.build());
-            }
-            return t.setSingleList(l.build()).build();
+            return t.setSingleList(rows("Road Ahead", drives, true, "Search for a place. Places and drives saved on your phone also show here.")).build();
+        }
+    }
+
+    /** What is in a folder, or the rest of a long list */
+    static final class Box extends Base {
+        private final String name;
+        private final JSONArray in;
+        private final boolean more;
+        Box(CarContext c, CarMap map, String name, JSONArray in, boolean more) { super(c, map); this.name = name; this.in = in; this.more = more; }
+        @NonNull @Override public Template onGetTemplate() {
+            return new ListTemplate.Builder().setTitle(name).setHeaderAction(Action.BACK).setActionStrip(new ActionStrip.Builder().addAction(toMap()).build()).setSingleList(rows(name, in, more, "This folder is empty.")).build();
+        }
+    }
+
+    /** The map without a route */
+    static final class Look extends Base {
+        Look(CarContext c, CarMap map) { super(c, map); }
+        @Override public void onStart(@NonNull LifecycleOwner me) { map.run("window.car?.map(true)"); }
+        @Override public void onStop(@NonNull LifecycleOwner me) { map.run("window.car?.map(false)"); }
+        @Override public void heard(String what, String json) { super.heard(what, json); if (what.equals("ready")) map.run("window.car?.map(true)"); }
+        @NonNull @Override public Template onGetTemplate() {
+            return new NavigationTemplate.Builder().setActionStrip(new ActionStrip.Builder()
+                    .addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> { getScreenManager().popToRoot(); getScreenManager().push(new Find(getCarContext(), map)); }).build())
+                    .addAction(new Action.Builder().setTitle("Saved").setOnClickListener(() -> getScreenManager().popToRoot()).build()).build())
+                .setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
+                    .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build()).build()).build();
         }
     }
 
@@ -112,7 +152,7 @@ final class CarScreens {
             SearchTemplate.Builder t = new SearchTemplate.Builder(new SearchTemplate.SearchCallback() {
                 @Override public void onSearchTextChanged(@NonNull String text) { ask(text); }
                 @Override public void onSearchSubmitted(@NonNull String text) { ask(text); if (text.trim().length() > 2) { busy = true; invalidate(); } }
-            }).setHeaderAction(Action.BACK).setSearchHint("Where to?").setShowKeyboardByDefault(true);
+            }).setHeaderAction(Action.BACK).setActionStrip(new ActionStrip.Builder().addAction(toMap()).build()).setSearchHint("Where to?").setShowKeyboardByDefault(false);   // the keyboard would lie over the list and the ways out of it
             return busy ? t.setLoading(true).build() : t.setItemList(l.build()).build();
         }
     }
