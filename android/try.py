@@ -96,7 +96,7 @@ def drive():
     return way
 
 def roams(car):   # driving on I-84 without a route, through a made-up storm
-    page("""(()=>{window.wayWas=alerts.onWay;alerts.onWay=async r=>{r.warnFailed=false;r.warned=[{id:'KBOI.SV.W.0002',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000}]};
+    page("""(()=>{window.wayWas=alerts.onWay;alerts.onWay=async r=>{r.warnFailed=false;r.warned=[{id:'KBOI.SV.W.0002',title:'Severe Thunderstorm Warning',sort:'warning',level:3,from:null,until:Date.now()+30*6e4,text:'',by:'',at:[0,500,1000,1500],gap:1000,all:[[[[-116.6,43.45],[-116.3,43.45],[-116.3,43.75],[-116.6,43.75],[-116.6,43.45]]]],box:[-116.6,43.45,-116.3,43.75]}]};
       const t0=Date.now(),put=(...a)=>LOOKS.push([((Date.now()-t0)/1000).toFixed(1),...a].join(' ')),far=q=>q.map(v=>v.toFixed(4)).join(),F=follow.follow,G=navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);window.LOOKS=[];let p;Object.defineProperty(window,'roadAheadPlace',{configurable:true,get:()=>p,set:f=>{p=(...a)=>{put('place',a.slice(0,5).join());f(...a)}}});
       navigator.geolocation.getCurrentPosition=(ok,no,o)=>G(q=>{put('asked',far([q.coords.longitude,q.coords.latitude]),q.coords.speed);ok(q)},e=>{put('asked, none',e.code);no?.(e)},o);
       follow.follow=async(at,w,...r)=>{put('road?',far(at),Math.round(w));try{const g=await F(at,w,...r);put('road:',g?g.ref+' '+Math.round(follow.route(g,20).length):'none');return g}catch(e){put('road failed',e.message);throw e}}})()""", car)
@@ -195,7 +195,7 @@ else:
     adb("logcat", "-c"); press("strip --es k 1"); check("and from there back to the list", said(r"Home: ", 10), log("CarTrial")[-400:]); page("planner.spots.drop('t1'),1", True)
 
     # Without a route the car shows a storm too, over the list
-    roams(True); time.sleep(4); look("car-roaming"); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); check("on the map, until it is answered", said(r"Look: ", 10) and page("storms.open", True) is True); press("strip --es k 0"); check("OK answers it", until("!storms.open", 10, car=True)); page("alerts.onWay=wayWas,1", True)
+    roams(True); time.sleep(4); look("car-roaming"); check("the storm's area and the car are in view without a route", page("(()=>{const b=ahead.map.getBounds();return b.contains([-116.6,43.45])&&b.contains([-116.3,43.75])&&storms.boxes.length>0})()", True) is True, str(page("[ahead.map.getZoom(),ahead.map.getCenter()].join()", True))); check("the storm is large on the car's screen without a route", adb("logcat", "-d", "-s", "RoadAhead:*").count("alert Severe Thunderstorm Warning") == 1, adb("logcat", "-d", "-s", "RoadAhead:*", "chromium:*")[-800:]); check("on the map, until it is answered", said(r"Look: ", 10) and page("storms.open", True) is True); press("strip --es k 0"); check("OK answers it", until("!storms.open", 10, car=True)); page("alerts.onWay=wayWas,1", True)
 
     # What is close by, from the search
     at(-116.2023, 43.6150); adb("logcat", "-c"); press("find --es text ''"); page("car.search(''),1", True); check("gas, food, groceries and hotels come first in the search", said(r"Find: +\| Gas \| Food \| Groceries \| Hotels", 15), log("CarTrial")[-400:])

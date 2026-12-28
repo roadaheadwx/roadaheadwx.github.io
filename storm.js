@@ -29,7 +29,7 @@ function answer(what) {
   if (!open.length) return; const q = hazard(), was = view; open = []; view = null; clearInterval(timer); card?.remove(); card = null; document.body.classList.remove("storming"); if (CAR) APP.told("calm", "");
   if (guide.on) { guide.center(); if (q) guide.storm(q, what === "around") } else if (CAR) car.hold(false); else { guide.unseat(); if (was) map.easeTo({ ...was, duration: 700 }) }
 }
-window.storms = { raise, answer, fit, changed: show, get open() { return open.length > 0 }, get boxes() { return [...boxes.values()] },
+window.storms = { raise, answer, fit, changed: show, get open() { return open.length > 0 }, /** With an area to show: else the map goes on with the car */ get wide() { return open.some(o => o.w.all) }, get boxes() { return [...boxes.values()] },
   /** Every location: the overview is fitted again now and then */
   moved(f) { if (open.length) { at = f; if (!guide.on) guide.glide({ lon: f.lon, lat: f.lat, way: f.way ?? 0 }, 0) } },
   /** A warning that is extended or changed has another area */
