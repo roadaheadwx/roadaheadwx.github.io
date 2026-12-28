@@ -39,13 +39,19 @@ final class CarScreens {
     /** A screen that hears the page while it is in front */
     abstract static class Base extends Screen implements CarMap.Ear, DefaultLifecycleObserver {
         final CarMap map;
-        Base(CarContext c, CarMap map) { super(c); this.map = map; getLifecycle().addObserver(this); }
+        /** Opened during a drive, whose directions go on under it */
+        final boolean over;
+        Base(CarContext c, CarMap map) { super(c); this.map = map; over = map.step != null; getLifecycle().addObserver(this); }
+        Going going() { for (Screen s : getScreenManager().getScreenStack()) if (s instanceof Going) return (Going) s; return null; }
+        /** Back to the directions, or without them to the list */
+        void home() { if (going() != null) getScreenManager().popTo("going"); else getScreenManager().popToRoot(); }
         void toast(String text) { CarToast.makeText(getCarContext(), text, CarToast.LENGTH_LONG).show(); }
         int room() { return getCarContext().getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST); }
         CarIcon icon(int of) { return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), of)).build(); }
         /** Directions are on, begun here or handed over by the phone */
-        void begun() { if (!(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
+        void begun() { if (!over && !(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
         @Override public void heard(String what, String json) {
+            if (over && (what.equals("closed") || what.equals("ended"))) { Going under = going(); home(); if (under != null) under.heard(what, json); return; }
             if (what.equals("step")) begun();
             if (what.equals("say")) toast(json);
             if (what.equals("grave")) grave(json);   // also without a route
@@ -61,7 +67,7 @@ final class CarScreens {
             } else toast(title + ": " + text);
         }
         /** From any list to the map alone */
-        Action toMap() { return new Action.Builder().setTitle("Map").setOnClickListener(() -> { getScreenManager().popToRoot(); getScreenManager().push(new Look(getCarContext(), map)); }).build(); }
+        Action toMap() { return new Action.Builder().setTitle("Map").setOnClickListener(() -> { if (over) { home(); return; } getScreenManager().popToRoot(); getScreenManager().push(new Look(getCarContext(), map)); }).build(); }
         /** Places, drives and folders as rows. What the car has no room for comes after one more tap */
         ItemList rows(String name, JSONArray all, boolean more, String none) {
             ItemList.Builder l = new ItemList.Builder().setNoItemsMessage(none);
@@ -71,7 +77,7 @@ final class CarScreens {
                 if (o == null) continue;
                 String title = o.optString("name").isEmpty() ? "Drive" : o.optString("name"), text = o.optString("more");
                 JSONArray in = o.optJSONArray("in");
-                Row.Builder r = new Row.Builder().setTitle(title).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(in != null ? new Box(getCarContext(), map, title, in, true) : new Routes(getCarContext(), map, title, open(o))));
+                Row.Builder r = new Row.Builder().setTitle(title).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(in != null ? new Box(getCarContext(), map, title, in, true) : to(title, o)));
                 if (in != null) r.setImage(icon(R.drawable.folder));
                 if (!text.isEmpty()) r.addText(text);
                 l.addItem(r.build());
@@ -83,6 +89,8 @@ final class CarScreens {
             }
             return l.build();
         }
+        /** A place was picked: its routes, or during a drive what to do with it */
+        Screen to(String title, JSONObject o) { return over ? new Choice(getCarContext(), map, title, o) : new Routes(getCarContext(), map, title, open(o)); }
         /** Asks for the routes of a saved drive, or for those to a place */
         static String open(JSONObject p) { return p.has("saved") ? "window.car?.saved(" + JSONObject.quote(p.optString("saved")) + ")" : "window.car?.go(" + p + ")"; }
         /** The way the map lies, and which map it is: among the buttons beside the map, with a route and without */
@@ -141,10 +149,8 @@ final class CarScreens {
         Bases(CarContext c, CarMap map) { super(c, map); }
         @Override public void onStart(@NonNull LifecycleOwner me) { map.run("window.car?.bases(true)"); }
         @Override public void onStop(@NonNull LifecycleOwner me) { map.run("window.car?.bases(false)"); }
-        @Override void begun() { }   // the directions go on under it
         @Override public void heard(String what, String json) {
             if (what.equals("base")) { try { now = new JSONObject(json); } catch (JSONException none) { return; } invalidate(); return; }
-            if (what.equals("closed") || what.equals("ended")) { getScreenManager().pop(); Screen under = getScreenManager().getTop(); if (under instanceof CarMap.Ear) ((CarMap.Ear) under).heard(what, json); return; }
             super.heard(what, json);
         }
         @NonNull @Override public Template onGetTemplate() {
@@ -155,6 +161,20 @@ final class CarScreens {
             if (off) plain.addText(now.optBoolean("kept") ? "No signal: showing downloaded maps" : "No signal, and no downloaded map here");
             if (off) aerial.addText(photo ? "Returns when there is signal" : "Needs a signal");
             return t.setSingleList(new ItemList.Builder().addItem(plain.build()).addItem(aerial.build()).setSelectedIndex(photo ? 1 : 0).setOnSelectedListener(i -> map.run("window.car?.base(" + (i == 1) + ")")).build()).build();
+        }
+    }
+
+    /** During a drive: the place as a stop on the way, or in the place of the route */
+    static final class Choice extends Base {
+        private final String name;
+        private final JSONObject place;
+        Choice(CarContext c, CarMap map, String name, JSONObject place) { super(c, map); this.name = name; this.place = place; }
+        private Row row(String title, String text, String call) { return new Row.Builder().setTitle(title).addText(text).setOnClickListener(() -> { home(); map.run("window.car?." + call + "(" + place + ")"); }).build(); }
+        @NonNull @Override public Template onGetTemplate() {
+            ItemList.Builder l = new ItemList.Builder();
+            if (!place.has("saved")) l.addItem(row("Add stop", "Keeps your destination", "stop"));
+            l.addItem(row(place.has("saved") ? "Start this drive instead" : "Go there instead", "Replaces the current route", "instead"));
+            return new ListTemplate.Builder().setTitle(name).setHeaderAction(Action.BACK).setSingleList(l.build()).build();
         }
     }
 
@@ -171,7 +191,7 @@ final class CarScreens {
         }
         @NonNull @Override public Template onGetTemplate() {
             ListTemplate.Builder t = new ListTemplate.Builder().setTitle(name).setHeaderAction(Action.BACK).setActionStrip(new ActionStrip.Builder().addAction(toMap()).build());
-            return all == null ? t.setLoading(true).build() : t.setSingleList(rows(name, all, true, problem.isEmpty() ? "Nothing was found." : problem)).build();
+            return all == null ? t.setLoading(true).build() : t.setSingleList(rows(name, all, false, problem.isEmpty() ? "Nothing was found." : problem)).build();
         }
     }
 
@@ -190,8 +210,13 @@ final class CarScreens {
                 JSONObject p = found.optJSONObject(i);
                 if (p == null) continue;
                 String kind = p.optString("kind");
+                JSONArray in = p.optJSONArray("in");
+                if (in != null) {   // what is saved: on the first screen anyway, and during a drive in the place of this one. The car allows only a few screens on top of each other
+                    l.addItem(new Row.Builder().setTitle(p.optString("name")).addText(p.optString("more")).setImage(icon(R.drawable.folder)).setBrowsable(true).setOnClickListener(() -> { if (!over) { getScreenManager().popToRoot(); return; } Box saved = new Box(getCarContext(), map, p.optString("name"), in, true); getScreenManager().pop(); getScreenManager().push(saved); }).build());
+                    continue;
+                }
                 if (!kind.isEmpty()) { l.addItem(new Row.Builder().setTitle(p.optString("name")).setImage(icon(kind.equals("gas") ? R.drawable.gas : kind.equals("charge") ? R.drawable.charge : kind.equals("food") ? R.drawable.food : kind.equals("store") ? R.drawable.store : R.drawable.bed)).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Near(getCarContext(), map, p.optString("name"), kind))).build()); continue; }
-                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(new Routes(getCarContext(), map, p.optString("name", "Place"), open(p))));
+                Row.Builder r = new Row.Builder().setTitle(p.optString("name", "Place")).setBrowsable(true).setOnClickListener(() -> getScreenManager().push(to(p.optString("name", "Place"), p)));
                 if (!p.optString("more").isEmpty()) r.addText(p.optString("more"));
                 l.addItem(r.build());
             }
@@ -232,7 +257,7 @@ final class CarScreens {
     static final class Going extends Base {
         private JSONObject step;
         private boolean asked;
-        Going(CarContext c, CarMap map) { super(c, map); read(map.step); }
+        Going(CarContext c, CarMap map) { super(c, map); setMarker("going"); read(map.step); }
         @Override public void onStart(@NonNull LifecycleOwner me) { if (map.step != null) read(map.step); }   // back from another screen
         private void read(String json) { try { step = json == null ? null : new JSONObject(json); } catch (JSONException none) { step = null; } }
         @Override public void heard(String what, String json) {
@@ -293,6 +318,7 @@ final class CarScreens {
             String look = step == null ? "tilt" : step.optString("look", "tilt");   // how the map lies
             ActionStrip.Builder top = new ActionStrip.Builder();
             if (asked && step != null && step.optBoolean("closed")) top.addAction(new Action.Builder().setTitle("Way around").setOnClickListener(() -> map.run("window.car?.around()")).build());
+            top.addAction(new Action.Builder().setIcon(icon(R.drawable.search)).setOnClickListener(() -> getScreenManager().push(new Find(getCarContext(), map))).build());
             top.addAction(new Action.Builder().setIcon(icon(voice ? R.drawable.voice : R.drawable.mute)).setOnClickListener(() -> map.run("window.car?.voice()")).build());
             top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
             NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)

@@ -7,11 +7,12 @@ const spot = p => ({ name: p.name, more: ["Saved place", p.more].filter(Boolean)
 /** The first few places before the drives, the others after them: the car shows only some six rows */
 const mixed = (places, drives) => [...places.slice(0, 3), ...drives, ...places.slice(3)];
 /** The folders first, each with what is in it, then what is in none */
-async function list() {
+async function stored() {
   const all = await P.saved("").catch(() => []), places = P.spots.read().places, drives = all.map(({ d, ...o }) => ({ ...o, folder: d.folder })), names = [...new Set([...places, ...drives].map(q => q.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b)), many = (n, one) => n ? [`${n} ${one}${n > 1 ? "s" : ""}`] : [];
   const of = f => { const p = places.filter(q => (q.folder || "") === f), d = drives.filter(q => (q.folder || "") === f); return { in: mixed(p.map(spot), d.map(({ folder, ...o }) => o)).slice(0, 60), more: [...many(p.length, "place"), ...many(d.length, "drive")].join(", ") } };
-  tell("drives", [...names.map(name => ({ name, ...of(name) })), ...of("").in]);
+  return { all: [...names.map(name => ({ name, ...of(name) })), ...of("").in], more: [...many(places.length, "place"), ...many(drives.length, "drive")].join(", ") };
 }
+async function list() { tell("drives", (await stored()).all) }
 /** The map without a route, around where one is; it stays where it is moved to */
 let seen = null, heading = null, held = false, last = 0; const arrow = guide.me.getElement();
 /** It lies as chosen for the drives: tilted, or from above with the way ahead or the north at the top */
@@ -41,6 +42,7 @@ async function choose(photo) { off = !(await signal()); back = 0; if (photo && o
 const place = () => seen && Date.now() - last < 6e4 ? Promise.resolve(seen) : new Promise((yes, no) => navigator.geolocation.getCurrentPosition(({ coords: c }) => yes([c.longitude, c.latitude]), no, { enableHighAccuracy: true, maximumAge: 6e4, timeout: 12000 }));
 const kinds = () => places.kinds().map(kind => ({ kind, name: places.TYPES[kind].name })); let closeBy = 0;
 async function near(kind) {
+  if (guide.on) { onWay(kind); return }
   const me = ++closeBy, T = places.TYPES[kind], done = (what, v) => { if (me === closeBy) tell(what, v) }; let at; try { at = await place() } catch { done("nothing", "Your location is not known yet."); return }
   let list = null; if (kind === "charge") list = await chargers.load().catch(() => null); else {
     if (navigator.onLine) list = await places.ask(places.url(kind, ...at, 40)).then(places.read, () => null);
@@ -50,6 +52,19 @@ async function near(kind) {
   const all = places.near(list, at, at).slice(0, 24); if (!all.length) { done("nothing", `No ${T.many} within ${units.far(4e4)} ${units.mi}.`); return }
   done("near", all.map(({ q, far }) => ({ name: q.name, more: [`${units.far(far)} ${units.mi}`, q.what, q.more?.split("\n")[0]].filter(Boolean).join(", "), lon: q.lon, lat: q.lat })));
 }
+/** During a drive: those on the way ahead, as they are found */
+async function onWay(kind) {
+  const me = ++closeBy, T = places.TYPES[kind], s = guide.on, put = list => { if (me !== closeBy || guide.on !== s || !list.length) return; const d = s.f.state.d; tell("near", list.filter(q => q.d > d + 300).slice(0, 12).map(q => ({ name: q.name, more: [`${nav.shown(q.d - d)} ahead`, q.off < 250 ? "on the route" : `${nav.shown(q.off)} off the route`, q.what].filter(Boolean).join(", "), lon: q.lon, lat: q.lat, d: q.d, stay: T.stay }))) };
+  try { const list = await places.along(kind, s.r, s.f.state.d, places.load, put); if (list.length) put(list); else if (me === closeBy) tell("nothing", `No ${T.many} found near the route ahead.`) } catch { if (me === closeBy) tell("nothing", navigator.onLine ? "The search does not answer right now." : `No signal, and no ${T.many} on the downloaded map here.`) }
+}
+/** A place that was picked during a drive: as a stop, or in the place of the route */
+async function stop(p) { const q = { name: p.name, lon: p.lon, lat: p.lat }; if (!p.own && !p.stay) P.spots.went({ ...q, more: p.more ?? "" }); if (p.d !== undefined && guide.on) q.d = Math.max(p.d, guide.on.f.state.d); await guide.add(q, p.stay ?? 0) }
+async function instead(p) {
+  const s = guide.on; if (!s) return; clearInterval(watch); tell("say", `Finding the way to ${p.name}…`);
+  if (p.saved) { const d = await keeping.get(p.saved); if (!d) { tell("say", "This drive is no longer there."); return } P.open(d) } else { if (!p.own && !p.stay) P.spots.went({ name: p.name, more: p.more ?? "", lon: p.lon, lat: p.lat }); P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find() }
+  const t = P.drive, since = Date.now(); while (!t.routes.length && !P.problem && Date.now() - since < 45000) await new Promise(r => setTimeout(r, 300));
+  if (P.drive !== t || guide.on !== s) return; if (!t.routes.length) { tell("say", P.problem || "No route was found. The current one goes on."); return } t.pick = p.saved ? t.pick : 0; guide.stop(true); guide.start(t, false);
+}
 /** The routes as far as they are known, again with each piece of weather that comes */
 function routes() {
   clearInterval(watch); sent = ""; const since = Date.now(), look = () => { const t = P.drive; if (P.problem) { clearInterval(watch); tell("problem", P.problem); return } if (!t.routes.length) { if (!P.busy && Date.now() - since > 4000) { clearInterval(watch); tell("problem", "No route was found.") } return }
@@ -58,8 +73,8 @@ function routes() {
 window.car = {
   pad: null, scale: 1, list, map: watchHere,
   /** Saved places and drives by their name first, then other places. No text: what was chosen before, for when the car lets nobody type */
-  async search(text) { const me = ++asked, own = mixed(P.spots.named(text).map(spot), (await P.saved(text)).map(({ d, ...o }) => o)), found = text ? await P.search(text).catch(() => []) : P.spots.read().went; const kind = text && places.wanted(text), quick = text ? kinds().filter(k => k.kind === kind) : kinds(); if (me === asked) tell("found", [...quick, ...own.slice(0, text ? 3 : 6), ...found].slice(0, text ? 8 : 12)) },
-  near, base: choose, bases(on) { open = on; if (on) { bases(true); look() } },
+  async search(text) { const me = ++asked, own = text ? mixed(P.spots.named(text).map(spot), (await P.saved(text)).map(({ d, ...o }) => o)) : [], found = text ? await P.search(text).catch(() => []) : P.spots.read().went; const kind = text && places.wanted(text), quick = text ? kinds().filter(k => k.kind === kind) : kinds(); if (!text) { const all = await stored().catch(() => null); if (all?.all.length) quick.push({ name: "Saved places", more: all.more, in: all.all }) } if (me === asked) tell("found", [...quick, ...own.slice(0, text ? 3 : 6), ...found].slice(0, text ? 8 : 12)) },
+  near, stop, instead, base: choose, bases(on) { open = on; if (on) { bases(true); look() } },
   go(p) { if (!p.own) P.spots.went({ name: p.name, more: p.more ?? "", lon: p.lon, lat: p.lat }); P.drive = { ...P.blank(), places: [{ name: "My location", me: true }, { name: p.name, lon: p.lon, lat: p.lat }] }; P.find(); routes() },
   async saved(id) { const d = await keeping.get(id); if (!d) { tell("problem", "This drive is no longer there."); return } P.open(d); routes() },
   start(i) { watchHere(false); clearInterval(watch); const t = P.drive; if (!t.routes[i]) return; t.pick = i; guide.start(t, false) },
