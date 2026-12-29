@@ -7,7 +7,7 @@
     <item name="android:statusBarColor">@android:color/transparent</item>
     <item name="android:navigationBarColor">@color/night</item>
   </style>
-  <!-- What Android Auto colors by itself: the page's --edge, light and dark -->
+  <!-- What Android Auto colors by itself: the page's edge color, light and dark -->
   <attr name="carColorPrimary" format="color"/>
   <attr name="carColorPrimaryDark" format="color"/>
   <attr name="carColorSecondary" format="color"/>
