@@ -23,7 +23,7 @@ function update() {
 const change = more => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...more })) } catch {} update() };
 /** Where the reader is, to a tenth of a degree: enough for the sun */
 const here = (lon, lat) => { const at = [lon, lat].map(v => Math.round(v * 10) / 10), was = read().at; if (!was || was[0] !== at[0] || was[1] !== at[1]) change({ at }) };
-Object.assign(root.theme, { dark, read, change, here, update }); update();
+Object.assign(root.theme, { dark, read, change, here, update }); update(); html.classList.toggle("car", CAR);   // from the start: on the car's screen the page's own buttons would lie under those of the car until car.js has loaded
 setInterval(update, 3e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) update() }); addEventListener("storage", e => { if (e.key === KEY) update() });
 if (!CAR) navigator.permissions?.query({ name: "geolocation" }).then(p => { if (p.state === "granted") navigator.geolocation.getCurrentPosition(p => here(p.coords.longitude, p.coords.latitude), () => {}, { maximumAge: 6 * 36e5, timeout: 2e4 }) }).catch(() => {});   // only if it may be known without asking
 })(typeof window === "undefined" ? globalThis : window);

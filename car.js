@@ -17,8 +17,9 @@ async function list() { tell("drives", (await stored()).all) }
 let seen = null, heading = null, held = false, last = 0; const arrow = guide.me.getElement();
 /** It lies as chosen for the drives: tilted, or from above with the way ahead or the north at the top */
 function here(ms = 0) {
-  if (guide.on || !seen) return; const view = guide.lie(), way = view === "north" ? 0 : heading ?? 0; arrow.classList.toggle("still", heading === null); guide.glide({ lon: seen[0], lat: seen[1], way: heading ?? 0 }, ms); if (held) return; map.setPadding(car.pad ?? {});
-  const p = car.pad ?? { top: 0, bottom: 0 }; map.easeTo({ center: seen, zoom: Math.max(12, Math.min(15, map.getZoom())), bearing: way, pitch: view === "tilt" ? 50 : 0, offset: [0, view === "north" ? 0 : (innerHeight - p.top - p.bottom) * .2], duration: ms || 600, easing: x => x, essential: true });
+  if (guide.on || !seen) return; const view = guide.lie(), way = view === "north" ? 0 : heading ?? 0; arrow.classList.toggle("still", heading === null); guide.glide({ lon: seen[0], lat: seen[1], way: heading ?? 0 }, ms); if (held) return;
+  const p = { top: 0, bottom: 0, left: 0, right: 0, ...car.pad }, is = map.getPadding(); if (Object.keys(p).some(k => p[k] !== is[k])) map.setPadding(p);   // it stops the movement each time
+  map.easeTo({ center: seen, zoom: Math.max(12, Math.min(15, map.getZoom())), bearing: way, pitch: view === "tilt" ? 50 : 0, offset: [0, view === "north" ? 0 : (innerHeight - p.top - p.bottom) * .2], duration: ms || 600, easing: x => x, essential: true });
 }
 const lies = () => tell("view", guide.lie());
 let watching; function watchHere(on) { if (watching !== undefined) navigator.geolocation.clearWatch(watching); watching = undefined; if (!guide.on) guide.unseat(); arrow.classList.remove("still"); held = !!window.storms?.wide; if (on) { lies(); here(); if (held) storms.fit(); watching = navigator.geolocation.watchPosition(({ coords: c }) => { const now = Date.now(), ms = now - last < 3000 ? 1100 : 0; last = now; seen = [c.longitude, c.latitude]; if (Number.isFinite(c.heading) && c.speed > 1.5) heading = c.heading; here(ms) }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 }) } }

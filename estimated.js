@@ -42,7 +42,7 @@ const chained = (reports, now = Date.now()) => reports.filter(r => r.kind === "c
 root.estimated = { chained, stepOf, covered, cut, sorted, LEAST };
 if (!root.ahead) return;
 
-const { map, hooks, dressed, WIDE, el, bubble } = ahead, NONE = { type: "FeatureCollection", features: [] }, known = new Map(); let data = NONE, busy = false, again = false, rest = 0, asked = [], timer;
+const { map, hooks, dressed, WIDE, el, bubble } = ahead, NONE = { type: "FeatureCollection", features: [] }, known = new Map(); let data = NONE, busy = false, again = false, spent = 0, ended = 0, rest = 0, asked = [], timer;
 const draw = d => { data = d; map.getSource("guess")?.setData(d) };
 async function ask(want) {   // the weather at the squares that are not known yet
   const now = Date.now(); asked = asked.filter(t => now - t < 6e5); want = want.slice(0, Math.max(0, FEW - asked.length)); asked.push(...want.map(() => now)); for (let i = 0; i < want.length; i += 50) {
@@ -54,8 +54,8 @@ async function ask(want) {   // the weather at the squares that are not known ye
 let hills = null;   // shade.over of the view, where it is known
 async function work() {
   if (busy) { again = true; return } if (!ahead.ready || document.hidden) return; if (!hooks.guessing() || map.getZoom() < LEAST) { if (data !== NONE) draw(NONE); return }
-  busy = true; try {
-    const m = await lies.newest(), zoom = map.getZoom(), b = map.getBounds(), box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], step = stepOf(box), source = Object.entries(map.getStyle().sources).find(([, s]) => s.type === "vector")?.[0]; if (!source) return;
+  let began = 0; busy = true; try {
+    const m = await lies.newest(), zoom = map.getZoom(), b = map.getBounds(), box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], step = stepOf(box), source = Object.entries(map.getStyle().sources).find(([, s]) => s.type === "vector")?.[0]; if (!source) return; began = performance.now();
     const all = map.querySourceFeatures(source, { sourceLayer: "transportation", filter: ["in", ["get", "class"], ["literal", CLASSES]] }).flatMap(f => (f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "MultiLineString" ? f.geometry.coordinates : []).map(l => ({ l, small: SMALL.has(f.properties.class) }))).filter(({ l }) => l.some(([x, y]) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])), roads = [false, true].map(s => all.filter(r => r.small === s).map(r => r.l));
     const reports = ahead.reports.filter(r => r.kind === "surface" && r.l).flatMap(r => r.l).filter(l => l.some(([x, y]) => x >= box[0] - 1 && x <= box[2] + 1 && y >= box[1] - 1 && y <= box[3] + 1)), near = zoom >= 11 ? [.001, .0004] : [.003 * 2 ** Math.max(0, 8 - zoom)], told = near.map(q => covered(reports, q, zoom >= 11 ? box : null)); told[1] ??= told[0]; const chains = covered(chained(ahead.every).filter(l => l.some(([x, y]) => x >= box[0] - 1 && x <= box[2] + 1 && y >= box[1] - 1 && y <= box[3] + 1)), Math.max(.003, near[0]), zoom >= 11 ? box : null), beyond = zoom >= CLOSE && step, squares = new Map(), t = Date.now(), dark = m && zoom >= 11 && roads.some((l, s) => l.some(r => [r[0], r.at(-1)].some(([x, y]) => lies.at(m, x, y, s) !== lies.at(m, x, y, s, true)))) ? await shade.over(box).catch(() => null) : null,   // the ground is only looked at where shade makes a difference
       parts = (hills = dark || null, 0) || roads.flatMap((l, s) => Object.entries(sorted(l, (x, y) => chains(x, y) ? 3 : m && lies.at(m, x, y, s, dark?.(x, y)), told[s], dark ? .002 : .02 * 2 ** Math.max(0, 8 - zoom))).map(([is, l]) => ({ is, s, l })));
@@ -64,10 +64,11 @@ async function work() {
     hooks.guessTrouble?.(hooks.guessing() && !m && (beyond ? squares.size && ![...squares.keys()].some(k => known.has(k)) : all.length) ? "Could not be loaded" : "");
     const by = {}; for (const [k, q] of squares) { const p = known.get(k)?.past, is = p && drive.estimate([p], 0, Date.now()); if (is && hooks.guessing()) (by[is + "|" + k] ??= { is, k, l: [] }).l.push(...q.parts) }
     draw({ type: "FeatureCollection", features: [...(hooks.guessing() ? parts : []).filter(({ l }) => l.length).map(({ is, s, l }) => ({ type: "Feature", properties: { is: lies.NAMES[Math.min(2, is)], ...(is > 2 && { chains: 1 }), ...(s && { small: 1 }) }, geometry: { type: "MultiLineString", coordinates: l } })), ...Object.values(by).map(({ is, k, l }) => ({ type: "Feature", properties: { is, k }, geometry: { type: "MultiLineString", coordinates: l } }))] });
-  } finally { busy = false; if (again) { again = false; later() } }
+  } finally { busy = false; ended = performance.now(); if (began) spent = ended - began; if (again) { again = false; later() } }
 }
-const later = () => { clearTimeout(timer); timer = setTimeout(work, 500) };
-map.on("moveend", later); map.on("sourcedata", e => { if (e.sourceId !== "guess" && e.tile && e.isSourceLoaded) later() }); document.addEventListener("visibilitychange", later); setInterval(later, 10 * 6e4); hooks.guessed = later;
+/** While the map follows the car it moves every second: then it is worked out only so often that it takes a small part of the time */
+const later = () => { clearTimeout(timer); timer = setTimeout(work, Math.max(500, Math.min(8000, spent * 25) - (performance.now() - ended))) };
+map.on("moveend", later); map.on("sourcedata", e => { if (e.sourceId !== "guess" && e.tile && e.isSourceLoaded) later() }); document.addEventListener("visibilitychange", later); setInterval(later, 10 * 6e4); hooks.guessed = () => { spent = 0; later() };
 /** A click on an estimate: what it says, and from what */
 hooks.guess = e => {
   if (!map.getLayer("guess")) return false; const f = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ["guess"] })[0]; if (f?.properties.chains) { bubble([e.lngLat.lng, e.lngLat.lat], [el("header", {}, el("div", {}, el("h2", { textContent: "Snow or ice on the road" }), el("div", { textContent: "Assumed from the chain controls here" }))), el("p", { textContent: "No report of the road itself." })]); return true } const q = f && !f.properties.k && lies.fresh() && lies.facts(lies.fresh(), e.lngLat.lng, e.lngLat.lat), p = f && known.get(f.properties.k)?.past; if (!p && !q) return false;
