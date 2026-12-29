@@ -9,6 +9,7 @@ import androidx.car.app.constraints.ConstraintManager;
 import androidx.car.app.model.Action;
 import androidx.car.app.model.ActionStrip;
 import androidx.car.app.model.Alert;
+import androidx.car.app.model.CarColor;
 import androidx.car.app.model.CarIcon;
 import androidx.car.app.model.CarText;
 import androidx.car.app.model.DateTimeWithZone;
@@ -47,6 +48,7 @@ final class CarScreens {
         void home() { if (going() != null) getScreenManager().popTo("going"); else getScreenManager().popToRoot(); }
         void toast(String text) { CarToast.makeText(getCarContext(), text, CarToast.LENGTH_LONG).show(); }
         int room() { return getCarContext().getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST); }
+        static final CarColor TEAL = CarColor.createCustom(0xff0b4f4c, 0xff0b4f4c);   // of the directions, as on the phone (.turn in drive.css)
         CarIcon icon(int of) { return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), of)).build(); }
         /** Directions are on, begun here or handed over by the phone */
         void begun() { if (!over && !(this instanceof Going)) getScreenManager().push(new Going(getCarContext(), map)); }
@@ -414,7 +416,7 @@ final class CarScreens {
             top.addAction(new Action.Builder().setIcon(icon(voice ? R.drawable.voice : R.drawable.mute)).setOnClickListener(() -> map.run("window.car?.voice()")).build());
             if (way != null) top.addAction(way);   // after the others, which stay where they are
             top.addAction(new Action.Builder().setTitle("End").setOnClickListener(() -> { map.run("window.car?.end()"); getScreenManager().popToRoot(); }).build());
-            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setActionStrip(waiting() != null ? waiting() : top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
+            NavigationTemplate.Builder t = new NavigationTemplate.Builder().setBackgroundColor(TEAL).setActionStrip(waiting() != null ? waiting() : top.build()).setMapActionStrip(new ActionStrip.Builder().addAction(Action.PAN)
                 .addAction(new Action.Builder().setIcon(icon(R.drawable.center)).setOnClickListener(() -> map.run("window.car?.center()")).build())
                 .addAction(lying(look)).addAction(layers()).build());
             if (step == null) return t.setNavigationInfo(new RoutingInfo.Builder().setLoading(true).build()).build();
