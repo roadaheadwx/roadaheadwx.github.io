@@ -16,28 +16,48 @@ async function list() { tell("drives", (await stored()).all) }
 /** The map without a route, around where one is; it stays where it is moved to */
 let seen = null, heading = null, held = false, last = 0; const arrow = guide.me.getElement();
 /** It lies as chosen for the drives: tilted, or from above with the way ahead or the north at the top */
+const LAST = "roadahead-carat"; let wrote = 0;   // where the car was: the map begins there, not where the phone's map was left
+try { const at = JSON.parse(localStorage.getItem(LAST)); if (at?.length === 2 && at.every(Number.isFinite)) map.jumpTo({ center: at, zoom: 14 }) } catch {}
 function here(ms = 0) {
   if (guide.on || !seen) return; const view = guide.lie(), way = view === "north" ? 0 : heading ?? 0; arrow.classList.toggle("still", heading === null); guide.glide({ lon: seen[0], lat: seen[1], way: heading ?? 0 }, ms); if (held) return;
   const p = { top: 0, bottom: 0, left: 0, right: 0, ...car.pad }, is = map.getPadding(); if (Object.keys(p).some(k => p[k] !== is[k])) map.setPadding(p);   // it stops the movement each time
-  map.easeTo({ center: seen, zoom: Math.max(12, Math.min(15, map.getZoom())), bearing: way, pitch: view === "tilt" ? 50 : 0, offset: [0, view === "north" ? 0 : (innerHeight - p.top - p.bottom) * .2], duration: ms || 600, easing: x => x, essential: true });
+  map.easeTo({ center: seen, zoom: Math.max(12, Math.min(15, map.getZoom())), bearing: way, animate: map.getZoom() > 10 && map.getBounds().contains(seen), pitch: view === "tilt" ? 50 : 0, offset: [0, view === "north" ? 0 : (innerHeight - p.top - p.bottom) * .2], duration: ms || 600, easing: x => x, essential: true });
 }
 const lies = () => tell("view", guide.lie());
-let watching; function watchHere(on) { if (watching !== undefined) navigator.geolocation.clearWatch(watching); watching = undefined; if (!guide.on) guide.unseat(); arrow.classList.remove("still"); held = !!window.storms?.wide; if (on) { lies(); here(); if (held) storms.fit(); watching = navigator.geolocation.watchPosition(({ coords: c }) => { const now = Date.now(), ms = now - last < 3000 ? 1100 : 0; last = now; seen = [c.longitude, c.latitude]; if (Number.isFinite(c.heading) && c.speed > 1.5) heading = c.heading; here(ms) }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 }) } }
-// ---- Satellite needs a signal. Without one the plain map shows, from the downloaded states, until the signal has held for a while
-const base = ahead.base, PHOTOS = ["photo0", "photo1", "photo2"], WAIT = 5000, HOLD = 20000; let good = 0, failed = 0, since = 0, back = 0, off = false, open = false, busy = false, said = "";
-map.on("data", e => { if (PHOTOS.includes(e.sourceId) && e.tile?.state === "loaded") good = Date.now() }); map.on("error", e => { if (PHOTOS.includes(e.sourceId)) failed = Date.now() });
-/** Whether either of the two sources of pictures answers at all */
-const signal = () => navigator.onLine ? Promise.any(["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/0/0/0.jpg", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/0/0/0"].map(u => fetch(u, { cache: "no-store", signal: AbortSignal.timeout(4000) }))).then(() => true, () => false) : Promise.resolve(false);
-const bases = (always = false) => { const c = map.getCenter(), [lon, lat] = seen ?? [c.lng, c.lat], now = JSON.stringify({ photo: base.want, off: off || base.away, kept: !!window.regions?.covers([{ lon, lat }]) }); if (always || now !== said) tell("base", said = now) };
-async function look() {
-  if (busy) return; busy = true; try {
-    if (base.away) { off = !(await signal()); if (off) back = 0; else if (!base.want || Date.now() - (back ||= Date.now()) >= HOLD) { base.leave(false); back = since = 0 } }
-    else if (base.want && ahead.ready) { const stuck = !navigator.onLine || failed > good || PHOTOS.some(id => map.getLayer(id)?.visibility !== "none" && map.getSource(id) && !map.isSourceLoaded(id)); if (!stuck) since = 0; else if (Date.now() - (since ||= Date.now()) >= WAIT) { off = !(await signal()); if (off) { back = 0; base.leave(true) } } else if (open) off = !(await signal()); if (!stuck) off = false }
-    else if (open) off = !(await signal());
-  } finally { busy = false } if (open) bases();
+let watching; function watchHere(on) { if (watching !== undefined) navigator.geolocation.clearWatch(watching); watching = undefined; if (!guide.on) guide.unseat(); arrow.classList.remove("still"); held = !!window.storms?.wide; if (on) { lies(); here(); if (held) storms.fit(); watching = navigator.geolocation.watchPosition(({ coords: c }) => { const now = Date.now(), ms = now - last < 3000 ? 1100 : 0; last = now; seen = [c.longitude, c.latitude]; if (now - wrote > 6e4) { wrote = now; try { localStorage.setItem(LAST, JSON.stringify(seen)) } catch {} } if (Number.isFinite(c.heading) && c.speed > 1.5) heading = c.heading; here(ms) }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 }) } }
+// ---- Satellite needs a good signal. When its pictures, or the roads next to them, take too long, the plain map shows, from the downloaded states, until pictures come quickly again
+const base = ahead.base, PHOTOS = ["photo0", "photo1"], ROADS = "openmaptiles", LONG = 4000; let hold = 1e4, next = 0, off = false, open = false, busy = false, said = "", shown = 0; const begun = new Map();
+map.on("dataloading", e => { if (e.tile && [...PHOTOS, ROADS].includes(e.sourceId)) begun.set(e.tile, { id: e.sourceId, at: Date.now() }) });
+/** The sources that would take long: a part in view was asked for a while ago, and as fast as the others came lately the rest needs as much again and more */
+function late() {
+  const now = Date.now(), old = new Set(), rest = {}, came = {}; for (const [t, b] of begun) if (!t.uses && t.state !== "loaded" || t.state === "unloaded" || b.came && now - b.came > LONG) begun.delete(t); else if (t.state === "loaded") { b.came ||= now; came[b.id] = (came[b.id] ?? 0) + 1 } else { rest[b.id] = (rest[b.id] ?? 0) + 1; if (now - Math.max(b.at, shown) > LONG) old.add(b.id) }
+  return new Set([...old].filter(id => rest[id] > 2 * (came[id] ?? 0)));
 }
-setInterval(look, 3000);
-async function choose(photo) { off = !(await signal()); back = 0; if (photo && off) base.away = true; else if (!photo) base.away = false; base.choose(photo); bases(true); if (photo && off) tell("say", "No signal. Satellite shows when there is one.") }
+/** Whether four pictures of here come quickly from either source. One small one also comes with a signal that is too weak for a map */
+function quick(ms = 1500) {
+  if (!navigator.onLine) return Promise.resolve(false); const c = map.getCenter(), [lon, lat] = seen ?? [c.lng, c.lat], n = 2 ** 12, x = Math.floor((lon + 180) / 360 * n), y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n), stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
+  const four = to => Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(async ([u, v]) => { const r = await fetch(`${to}/12/${y + v}/${x + u}`.replace(/$/, to.includes("eox") ? ".jpg" : ""), { cache: "no-store", signal: stop.signal }); if (!r.ok) throw Error(r.status); await r.arrayBuffer() }));
+  return Promise.any(["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g", "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile"].map(four)).then(() => true, () => false).finally(() => { clearTimeout(t); stop.abort() });
+}
+const bases = (always = false) => { const c = map.getCenter(), [lon, lat] = seen ?? [c.lng, c.lat], now = JSON.stringify({ photo: base.want, off: off || base.away, weak: navigator.onLine, kept: !!window.regions?.covers([{ lon, lat }]) }); if (always || now !== said) tell("base", said = now) };
+/** Each time it falls back the next look at the signal waits longer, so that the map does not go back and forth */
+function leave() { off = true; next = Date.now() + hold; hold = Math.min(hold * 2, 12e4); base.leave(true) }
+function back() { off = false; shown = Date.now(); base.leave(false) }
+async function look() {
+  if (base.want && !base.away) {   // on the map now, or being drawn
+    if (!navigator.onLine) leave(); else { const l = late(); if (l.has(ROADS) || PHOTOS.every(id => l.has(id) || id === "photo1" && map.getZoom() < 10)) leave(); else { off = false; if (shown && Date.now() - shown > 3e5) hold = 1e4 } }
+  } else if (!busy && (base.away ? Date.now() >= next : open && Date.now() >= next)) {
+    busy = true; const ok = await quick(); busy = false; if (!base.want) { off = !ok; next = Date.now() + 5000 } else if (base.away) { if (ok) back(); else { off = true; next = Date.now() + 1e4 } }
+  }
+  if (open) bases();
+}
+setInterval(look, 1000); addEventListener("offline", look);
+/** The choice counts at once, whatever the signal; satellite that cannot come yet waits behind the plain map */
+async function choose(photo) {
+  if (photo && !base.want) { base.away = !navigator.onLine; shown = Date.now() } if (!photo) base.away = false; base.choose(photo); hold = 1e4; bases(true); if (!photo) return;
+  const ok = await quick(2500); if (!base.want) return; if (ok) { if (base.away) back(); else off = false } else { if (!base.away) leave(); tell("say", navigator.onLine ? "Weak signal. Satellite shows when it is better." : "No signal. Satellite shows when there is one.") } bases(true);
+}
+if (base.want) quick(2500).then(ok => { if (!ok && base.want && !base.away) { leave(); next = Date.now() + 4000; hold = 1e4 } });   // with a weak signal the plain map shows from the start
 
 // ---- Gas, food, groceries and hotels close by
 const place = () => seen && Date.now() - last < 6e4 ? Promise.resolve(seen) : new Promise((yes, no) => navigator.geolocation.getCurrentPosition(({ coords: c }) => yes([c.longitude, c.latitude]), no, { enableHighAccuracy: true, maximumAge: 6e4, timeout: 12000 }));

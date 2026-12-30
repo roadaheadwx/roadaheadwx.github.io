@@ -196,9 +196,10 @@ final class CarScreens {
             ListTemplate.Builder t = new ListTemplate.Builder().setTitle("Base map").setHeaderAction(Action.BACK);
             if (now == null) return t.setLoading(true).build();
             boolean photo = now.optBoolean("photo"), off = now.optBoolean("off");
+            String signal = now.optBoolean("weak") ? "Weak signal" : "No signal";
             Row.Builder plain = new Row.Builder().setTitle("Standard").setImage(icon(R.drawable.map)), aerial = new Row.Builder().setTitle("Satellite").setImage(icon(R.drawable.satellite));
-            if (off) plain.addText(now.optBoolean("kept") ? "No signal: showing downloaded maps" : "No signal, and no downloaded map here");
-            if (off) aerial.addText(photo ? "Returns when there is signal" : "Needs a signal");
+            if (off) plain.addText(signal + (now.optBoolean("kept") ? ": showing downloaded maps" : ", and no downloaded map here"));
+            if (off) aerial.addText(photo ? "Returns when the signal is good" : "Needs a good signal");
             return t.setSingleList(new ItemList.Builder().addItem(plain.build()).addItem(aerial.build()).setSelectedIndex(photo ? 1 : 0).setOnSelectedListener(i -> map.run("window.car?.base(" + (i == 1) + ")")).build()).build();
         }
     }
