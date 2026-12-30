@@ -208,6 +208,7 @@ else:
     adb("logcat", "-c"); at(-116.2023, 43.6150); shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press find --es text McCall"); check("the car finds places", said(r"Find: .*McCall", 25), log("CarTrial")[-600:])
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); check("the car lists the routes", said(r"Routes: .* \| .*mi", 45), log("CarTrial")[-500:])
     shell(f"am start -n {APP}/.CarTrial --activity-single-top --es press 0"); time.sleep(4); at(-116.2024, 43.6151); check("a drive starts in the car", until("!!guide.on", 20, car=True)); look("car-new")
+    until("!!guide.on?.f?.state?.turn", 15, 1, car=True)   # the first location can come after the start
     check("arrows lie at the turns, above everything", page("ahead.map.getStyle().layers.at(-1).id==='turn-next'&&guide.bends(guide.on.r,0,guide.on.f.state.turn,.6).filter(q=>q.big).length===1", True) is True, str(page("JSON.stringify([ahead.ready,ahead.map.getStyle()?.layers?.slice(-3).map(l=>l.id),guide.on?.f?.state,guide.on?.r?.turns?.slice(0,3),guide.on&&guide.bends(guide.on.r,0,guide.on.f.state.turn,.6).map(q=>q.big)])", True))[:1500])
     # The search during a drive: a stop on the way, then somewhere else instead
     press("strip --es k 0"); check("what to stop for opens during the drive", said(r"Stops: .*\| Gas .*\| Search", 15), log("CarTrial")[-400:]); time.sleep(5); look("car-stops"); check("and stays open while the directions go on", page("!!guide.on", True) is True)
